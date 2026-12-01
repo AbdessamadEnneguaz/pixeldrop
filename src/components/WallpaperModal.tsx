@@ -25,7 +25,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { Wallpaper, DownloadResolution } from '../types';
-import { AdSensePlaceholder } from './AdSensePlaceholder';
+import { CowboyHatIcon, CompassRoseIcon } from './WesternMotifs';
 import { downloadWallpaperDirectly, getOriginalHighResUrl } from '../utils/downloadHelper';
 import { fetchAggregatedWallpapers } from '../services/multiApiAggregator';
 
@@ -87,7 +87,9 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [hasWebShare, setHasWebShare] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
-  const [modalImgSrc, setModalImgSrc] = useState(wallpaper?.fullUrl || wallpaper?.url || wallpaper?.imageUrl || '');
+  const [modalImgSrc, setModalImgSrc] = useState<string | null>(
+    wallpaper?.fullUrl || wallpaper?.url || wallpaper?.imageUrl || null
+  );
   const [showResDropdown, setShowResDropdown] = useState(false);
   const [showDesktopModal, setShowDesktopModal] = useState(false);
   const [isSettingPhone, setIsSettingPhone] = useState(false);
@@ -213,7 +215,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
 
   useEffect(() => {
     setImageLoaded(false);
-    setModalImgSrc(wallpaper?.fullUrl || wallpaper?.url || wallpaper?.imageUrl || '');
+    setModalImgSrc(wallpaper?.fullUrl || wallpaper?.url || wallpaper?.imageUrl || null);
     setShowResDropdown(false);
   }, [wallpaper?.id, wallpaper?.fullUrl, wallpaper?.url, wallpaper?.imageUrl]);
 
@@ -579,7 +581,7 @@ exit
       role="dialog"
       aria-modal="true"
       aria-label={`Wallpaper details for ${wallpaper.title}`}
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/85 backdrop-blur-xl overflow-y-auto overscroll-contain animate-in fade-in duration-200 safe-inset"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-[#140e09]/80 backdrop-blur-md overflow-y-auto overscroll-contain safe-inset"
       onClick={onClose}
     >
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -588,32 +590,32 @@ exit
 
       <div
         id="wallpaper-modal-container"
-        className="w-full max-w-5xl my-auto bg-[#0d0d10] border border-[#1f1f1f] rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col text-zinc-100 relative max-h-[94vh] max-h-[94dvh] gpu-layer"
+        className="w-full max-w-5xl my-auto bg-[#f8efe0] dark:bg-[#1a120b] border border-[#c9b086] dark:border-[#38281a] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[#24160b] dark:text-[#f5ead6] relative max-h-[94vh] max-h-[94dvh] gpu-layer"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Unsplash Style Header with Linear Glassmorphism: Author on left, Prominent "Download HD" button on right */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-[#1f1f1f] bg-[#0d0d10]/95 select-none">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-[#c9b086]/80 dark:border-[#38281a] bg-[#f4ead5] dark:bg-[#140e09] select-none">
           {/* Author info */}
           <div className="flex items-center gap-3 min-w-0 pr-2">
-            <div className="w-9 h-9 rounded-xl bg-white/10 text-white font-bold flex items-center justify-center text-sm shrink-0 shadow-sm border border-white/15">
+            <div className="w-9 h-9 rounded-lg bg-[#e8d6b6] dark:bg-[#261b12] text-[#8f341b] dark:text-[#d49a3a] font-bold flex items-center justify-center text-sm shrink-0 border border-[#c9b086] dark:border-[#38281a]">
               {authorInitial}
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <a
                   href={wallpaper.authorLink || wallpaper.authorProfile || 'https://www.pexels.com'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-semibold text-sm text-white hover:text-[#8b95f6] flex items-center gap-1 truncate transition-colors"
+                  className="font-semibold text-sm text-[#24160b] dark:text-[#f5ead6] hover:text-[#8f341b] dark:hover:text-[#d49a3a] flex items-center gap-1 truncate transition-colors"
                 >
                   <span className="truncate">{wallpaper.authorName}</span>
-                  <ExternalLink className="w-3 h-3 text-zinc-400 shrink-0" />
+                  <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
                 </a>
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#1a1a24] text-[#8b95f6] border border-[#2e2e40]">
-                  Free to use
+                <span className="hidden sm:inline text-[11px] font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
+                  · Free to use
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400 truncate">
+              <p className="text-[11px] text-[#5e432c] dark:text-[#b59d7d] truncate">
                 {wallpaper.title || `${categoryCapitalized} Wallpaper`}
               </p>
             </div>
@@ -621,83 +623,88 @@ exit
 
           {/* Right Header Actions */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Prominent "Download HD" Button with Dropdown Chevron (Unsplash / Linear Style) */}
+            {/* Download HD Split Button */}
             <div className="relative flex items-center">
-              <div className="inline-flex rounded-xl shadow-lg shadow-[#5e6ad2]/20">
+              <div className="inline-flex rounded-lg">
                 <button
                   id="btn-modal-free-download"
+                  type="button"
                   onClick={() => handleDownload('original')}
                   disabled={downloadingRes !== null}
-                  className="px-3.5 sm:px-4 py-2 rounded-l-xl bg-[#5e6ad2] hover:bg-[#6c78e6] active:bg-[#525db8] text-white font-semibold text-xs sm:text-sm flex items-center gap-2 transition-all cursor-pointer"
+                  className="px-3.5 sm:px-4 py-2 rounded-l-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {downloadingRes ? (
-                    <span className="animate-spin text-white">◷</span>
+                    <span className="animate-spin">◷</span>
                   ) : (
-                    <Download className="w-4 h-4 stroke-[2.5]" />
+                    <Download className="w-4 h-4 stroke-[2.3]" />
                   )}
                   <span>Download HD</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShowResDropdown((prev) => !prev)}
-                  className="px-2.5 py-2 rounded-r-xl bg-[#525db8] hover:bg-[#5e6ad2] active:bg-[#4751a3] text-white border-l border-white/20 transition-all cursor-pointer"
+                  className="px-2.5 py-2 rounded-r-lg bg-[#772914] hover:bg-[#5e1f0e] dark:bg-[#b88228] dark:hover:bg-[#d49a3a] text-[#fffaf0] dark:text-[#140e09] border-l border-white/20 dark:border-black/20 transition-colors cursor-pointer"
                   title="Choose resolution"
                 >
                   <ChevronDown className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Resolution Dropdown Popover (Linear Glassmorphism) */}
               {showResDropdown && (
-                <div className="absolute right-0 top-full mt-2 w-64 p-2 rounded-2xl bg-[#121215] border border-[#1f1f1f] shadow-2xl z-50 space-y-1 animate-in fade-in duration-100 backdrop-blur-xl">
-                  <div className="px-2 py-1 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider font-mono">
+                <div className="absolute right-0 top-full mt-2 w-64 p-2 rounded-xl bg-[#f8efe0] dark:bg-[#1d150e] border border-[#c9b086] dark:border-[#38281a] shadow-2xl z-50 space-y-1">
+                  <div className="px-2 py-1 text-[11px] font-semibold text-[#5e432c] dark:text-[#b59d7d] font-western-mono">
                     Select Resolution
                   </div>
                   <button
+                    type="button"
                     onClick={() => handleDownload('original')}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-[#1a1a22] flex items-center justify-between text-zinc-200 transition-colors"
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
                   >
                     <div>
-                      <div className="font-semibold text-white">Original (4K Raw)</div>
-                      <div className="text-[10px] text-zinc-400 font-mono">
+                      <div className="font-semibold">Original (4K Raw)</div>
+                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">
                         {wallpaper.width} × {wallpaper.height}
                       </div>
                     </div>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#5e6ad2]/20 text-[#8b95f6] font-mono font-bold">
+                    <span className="text-[10px] font-western-mono font-bold text-[#8f341b] dark:text-[#d49a3a]">
                       Master
                     </span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleDownload('desktop')}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-[#1a1a22] flex items-center justify-between text-zinc-200 transition-colors"
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
                   >
                     <div>
-                      <div className="font-semibold text-white">Desktop 16:9</div>
-                      <div className="text-[10px] text-zinc-400 font-mono">3840 × 2160 UHD</div>
+                      <div className="font-semibold">Desktop 16:9</div>
+                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">3840 × 2160 UHD</div>
                     </div>
-                    <Monitor className="w-3.5 h-3.5 text-zinc-400" />
+                    <Monitor className="w-3.5 h-3.5 opacity-60" />
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleDownload('mobile')}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-[#1a1a22] flex items-center justify-between text-zinc-200 transition-colors"
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
                   >
                     <div>
-                      <div className="font-semibold text-white">Mobile 9:16</div>
-                      <div className="text-[10px] text-zinc-400 font-mono">1440 × 2560 QHD</div>
+                      <div className="font-semibold">Mobile 9:16</div>
+                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">1440 × 2560 QHD</div>
                     </div>
-                    <Smartphone className="w-3.5 h-3.5 text-zinc-400" />
+                    <Smartphone className="w-3.5 h-3.5 opacity-60" />
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleDownload('tablet')}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-[#1a1a22] flex items-center justify-between text-zinc-200 transition-colors"
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
                   >
                     <div>
-                      <div className="font-semibold text-white">Tablet 4:3</div>
-                      <div className="text-[10px] text-zinc-400 font-mono">2048 × 1536 Retina</div>
+                      <div className="font-semibold">Tablet 4:3</div>
+                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">2048 × 1536 Retina</div>
                     </div>
-                    <Tablet className="w-3.5 h-3.5 text-zinc-400" />
+                    <Tablet className="w-3.5 h-3.5 opacity-60" />
                   </button>
                 </div>
               )}
@@ -705,63 +712,65 @@ exit
 
             {/* Favorite Button */}
             <button
+              type="button"
               onClick={(e) => onToggleFavorite(wallpaper.id, e)}
-              className={`p-2 rounded-xl transition-all cursor-pointer border ${
+              className={`p-2 rounded-lg transition-colors cursor-pointer border ${
                 isFavorite
-                  ? 'bg-rose-500/20 text-rose-400 border-rose-500/30'
-                  : 'bg-[#18181b] hover:bg-[#202025] text-zinc-400 hover:text-white border-[#27272a]'
+                  ? 'bg-[#8f341b] text-[#fffaf0] border-[#8f341b]'
+                  : 'bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] border-[#c9b086] dark:border-[#38281a]'
               }`}
-              title={isFavorite ? 'Remove from saved' : 'Save to favorites'}
+              title={isFavorite ? 'Remove from saved' : 'Save wallpaper'}
+              aria-label="Save wallpaper"
             >
               <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
             </button>
 
-            {/* Share Button (Web Share API on mobile / clipboard fallback) */}
+            {/* Share Button */}
             <div className="relative">
               <button
                 id="btn-modal-share"
+                type="button"
                 onClick={handleShare}
                 disabled={isSharing}
-                className={`p-2 rounded-xl transition-all cursor-pointer border ${
-                  copiedLink || shareFeedback
-                    ? 'bg-[#5e6ad2]/20 text-[#8b95f6] border-[#5e6ad2]/30'
-                    : 'bg-[#18181b] hover:bg-[#202025] text-zinc-400 hover:text-white border-[#27272a]'
-                }`}
-                title={hasWebShare ? 'Share wallpaper (Use as Wallpaper, Save, AirDrop)' : 'Copy wallpaper link'}
-                aria-label={hasWebShare ? 'Share wallpaper' : 'Copy wallpaper link'}
+                className="p-2 rounded-lg transition-colors cursor-pointer border bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] border-[#c9b086] dark:border-[#38281a]"
+                title={hasWebShare ? 'Share wallpaper' : 'Copy wallpaper link'}
+                aria-label="Share wallpaper"
               >
                 {isSharing ? (
                   <span className="w-4 h-4 flex items-center justify-center animate-spin text-xs">◷</span>
                 ) : copiedLink || (shareFeedback && shareFeedback.includes('Shared')) ? (
-                  <Check className="w-4 h-4 text-emerald-400" />
+                  <Check className="w-4 h-4 text-[#3d7a47]" />
                 ) : (
                   <Share2 className="w-4 h-4" />
                 )}
               </button>
               {shareFeedback && (
-                <div className="absolute right-0 top-full mt-1.5 px-2.5 py-1 bg-[#1a1a24] border border-[#2e2e38] text-white text-[11px] font-medium rounded-xl shadow-2xl whitespace-nowrap z-50 pointer-events-none animate-in fade-in duration-150">
+                <div className="absolute right-0 top-full mt-1.5 px-2.5 py-1 bg-[#24160b] text-[#f8efe0] text-[11px] font-medium rounded-lg shadow-xl whitespace-nowrap z-50 pointer-events-none">
                   {shareFeedback}
                 </div>
               )}
             </div>
 
-            {/* Slideshow button */}
+            {/* Slideshow Toggle */}
             <button
+              type="button"
               onClick={() => setIsSlideshowActive((prev) => !prev)}
-              className={`p-2 rounded-xl transition-all cursor-pointer hidden sm:block border ${
+              className={`p-2 rounded-lg transition-colors cursor-pointer hidden sm:block border ${
                 isSlideshowActive
-                  ? 'bg-[#5e6ad2] text-white border-[#6c78e6]'
-                  : 'bg-[#18181b] hover:bg-[#202025] text-zinc-400 hover:text-white border-[#27272a]'
+                  ? 'bg-[#8f341b] text-[#fffaf0] border-[#8f341b] dark:bg-[#d49a3a] dark:text-[#140e09]'
+                  : 'bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] border-[#c9b086] dark:border-[#38281a]'
               }`}
               title={isSlideshowActive ? 'Pause slideshow' : 'Start slideshow'}
+              aria-label="Toggle slideshow"
             >
               {isSlideshowActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             </button>
 
             {/* Close Button */}
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-[#18181b] transition-colors cursor-pointer"
+              className="p-2 rounded-lg text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6] hover:bg-[#e8d6b6] dark:hover:bg-[#261b12] transition-colors cursor-pointer"
               aria-label="Close"
             >
               <X className="w-4 h-4" />
@@ -773,43 +782,44 @@ exit
         <div id="wallpaper-modal-scroll" className="overflow-y-auto p-4 sm:p-6 space-y-6 flex-1 custom-scrollbar">
           {/* Wallpaper Image Stage */}
           <div
-            className="w-full flex items-center justify-center bg-zinc-100 dark:bg-[#0c0d14] rounded-2xl p-2 sm:p-4 relative overflow-hidden min-h-[300px] select-none"
+            className="w-full flex items-center justify-center bg-[#e8d6b6] dark:bg-[#110b07] border border-[#c9b086] dark:border-[#38281a] rounded-xl p-2 sm:p-4 relative overflow-hidden min-h-[280px] select-none"
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
           >
-            {/* Slideshow progress bar */}
             {isSlideshowActive && (
-              <div className="absolute top-0 left-0 right-0 h-1 bg-zinc-200 dark:bg-zinc-800 z-30">
+              <div className="absolute top-0 left-0 right-0 h-1 bg-[#c9b086]/40 dark:bg-[#38281a] z-30">
                 <div
-                  className="h-full bg-emerald-500 transition-all duration-100 ease-linear"
+                  className="h-full bg-[#8f341b] dark:bg-[#d49a3a] transition-all duration-100 ease-linear"
                   style={{ width: `${slideshowProgress}%` }}
                 />
               </div>
             )}
 
-            {/* Previous Arrow */}
             {onPrevWallpaper && (
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onPrevWallpaper();
                 }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/40 hover:bg-black/70 text-white backdrop-blur-md transition-all shadow-md cursor-pointer"
+                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-lg bg-[#140e09]/60 hover:bg-[#8f341b] text-[#f8efe0] transition-colors cursor-pointer"
                 title="Previous (Left arrow)"
+                aria-label="Previous wallpaper"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
             )}
 
-            {/* Next Arrow */}
             {onNextWallpaper && (
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onNextWallpaper();
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/40 hover:bg-black/70 text-white backdrop-blur-md transition-all shadow-md cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-lg bg-[#140e09]/60 hover:bg-[#8f341b] text-[#f8efe0] transition-colors cursor-pointer"
                 title="Next (Right arrow)"
+                aria-label="Next wallpaper"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
@@ -817,7 +827,7 @@ exit
 
             {keyNavIndicator && (
               <div
-                className={`absolute z-30 top-1/2 -translate-y-1/2 p-3 rounded-full bg-emerald-500 text-white shadow-xl ${
+                className={`absolute z-30 top-1/2 -translate-y-1/2 p-3 rounded-lg bg-[#8f341b] text-white shadow-xl ${
                   keyNavIndicator === 'left' ? 'left-8' : 'right-8'
                 }`}
               >
@@ -825,122 +835,112 @@ exit
               </div>
             )}
 
-            <img
-              src={modalImgSrc}
-              alt={wallpaper.title}
-              referrerPolicy="no-referrer"
-              onLoad={() => setImageLoaded(true)}
-              onError={() => {
-                const fallback = wallpaper.imageUrl || wallpaper.thumbUrl || wallpaper.url;
-                if (fallback && fallback !== modalImgSrc) setModalImgSrc(fallback);
-              }}
-              className={`max-h-[58vh] w-auto max-w-full rounded-xl object-contain shadow-lg relative z-10 transition-opacity duration-300 ${
-                imageLoaded ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
+            {(modalImgSrc || wallpaper.fullUrl || wallpaper.url || wallpaper.imageUrl) && (
+              <img
+                src={modalImgSrc || wallpaper.fullUrl || wallpaper.url || wallpaper.imageUrl || undefined}
+                alt={wallpaper.title}
+                referrerPolicy="no-referrer"
+                onLoad={() => setImageLoaded(true)}
+                onError={() => {
+                  const fallback = wallpaper.imageUrl || wallpaper.thumbUrl || wallpaper.url || null;
+                  if (fallback && fallback !== modalImgSrc) setModalImgSrc(fallback);
+                }}
+                className={`max-h-[58vh] w-auto max-w-full rounded-lg object-contain shadow-md relative z-10 transition-opacity duration-200 ${
+                  imageLoaded ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+            )}
           </div>
 
-          {/* Quick Technical Details Row (Unsplash / Linear Style Metadata) */}
-          <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-[#121215] border border-[#1f1f1f] text-xs text-zinc-400">
+          {/* Unboxed Technical Details Row */}
+          <div className="flex flex-wrap items-center justify-between gap-4 py-3 border-y border-[#c9b086]/70 dark:border-[#38281a] text-xs text-[#5e432c] dark:text-[#b59d7d]">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 w-full sm:w-auto">
               <div>
-                <span className="text-[10px] uppercase font-mono block text-zinc-500 tracking-wider">Resolution</span>
-                <span className="font-semibold text-white font-mono text-sm">
+                <span className="text-[11px] font-western-mono block">Resolution</span>
+                <span className="font-semibold text-[#24160b] dark:text-[#f5ead6] font-western-mono text-sm">
                   {wallpaper.width} × {wallpaper.height}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] uppercase font-mono block text-zinc-500 tracking-wider">Category</span>
-                <span className="font-semibold text-white capitalize text-sm">
+                <span className="text-[11px] font-western-mono block">Category</span>
+                <span className="font-semibold text-[#24160b] dark:text-[#f5ead6] capitalize text-sm">
                   {wallpaper.category || 'wallpaper'}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] uppercase font-mono block text-zinc-500 tracking-wider">Views</span>
-                <span className="font-semibold text-white font-mono text-sm">
+                <span className="text-[11px] font-western-mono block">Views</span>
+                <span className="font-semibold text-[#24160b] dark:text-[#f5ead6] font-western-mono text-sm">
                   {(wallpaper.views || 14200).toLocaleString()}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] uppercase font-mono block text-zinc-500 tracking-wider">Quality</span>
-                <span className="font-semibold text-[#8b95f6] text-sm flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#5e6ad2]" />
+                <span className="text-[11px] font-western-mono block">Quality</span>
+                <span className="font-semibold text-[#8f341b] dark:text-[#d49a3a] text-sm">
                   {wallpaper.width >= 3840 ? '4K Ultra HD' : wallpaper.width >= 2560 ? '2K Quad HD' : 'Full HD'}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#1f1f1f] w-full sm:w-auto justify-between sm:justify-end">
-              <span className="text-[11px] font-mono text-zinc-500">{licenseName}</span>
+            <div className="text-[11px] font-western-mono">
+              {licenseName}
             </div>
           </div>
 
           {/* 1-Click Set as Wallpaper Hub (Phone & Desktop) */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#8b95f6]" />
-                1-Click Set as Wallpaper
+              <span className="text-xs font-bold text-[#24160b] dark:text-[#f5ead6] flex items-center gap-2 font-western-display">
+                <CowboyHatIcon className="w-5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
+                <span>Set Directly on Your Device</span>
               </span>
               {(phoneActionFeedback || desktopActionFeedback) && (
-                <span className="text-xs font-mono text-[#8b95f6] animate-pulse">
+                <span className="text-xs font-western-mono text-[#8f341b] dark:text-[#d49a3a] font-semibold">
                   {phoneActionFeedback || desktopActionFeedback}
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Phone Wallpaper Card */}
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-[#5e6ad2]/10 via-[#121215] to-[#121215] border border-[#5e6ad2]/25 flex flex-col justify-between gap-3 shadow-lg">
+              <div className="p-4 rounded-xl bg-[#f4ead5] dark:bg-[#231910] border border-[#c9b086] dark:border-[#38281a] flex flex-col justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#5e6ad2]/20 text-[#8b95f6] flex items-center justify-center shrink-0 border border-[#5e6ad2]/30">
+                  <div className="w-10 h-10 rounded-lg bg-[#e8d6b6] dark:bg-[#2e2116] text-[#8f341b] dark:text-[#d49a3a] flex items-center justify-center shrink-0 border border-[#c9b086] dark:border-[#38281a]">
                     <Smartphone className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-bold text-sm text-white">Set as Phone Wallpaper</h4>
-                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[#5e6ad2]/20 text-[#8b95f6] border border-[#5e6ad2]/30">
-                        iOS &amp; Android
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
-                      Opens native system sheet: tap <span className="font-semibold text-[#8b95f6]">&ldquo;Use as Wallpaper&rdquo;</span> (استخدام كخلفية) on iPhone or Android.
+                    <h4 className="font-bold text-sm text-[#24160b] dark:text-[#f5ead6]">
+                      Set as Phone Wallpaper
+                    </h4>
+                    <p className="text-xs text-[#5e432c] dark:text-[#b59d7d] mt-0.5 leading-relaxed">
+                      iOS &amp; Android compatible JPEG — opens native share sheet or saves cleanly to your gallery.
                     </p>
                   </div>
                 </div>
 
                 <button
                   id="btn-set-as-phone-wallpaper"
+                  type="button"
                   onClick={handleSetAsPhoneWallpaper}
                   disabled={isSettingPhone}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#5e6ad2] hover:bg-[#6c78e6] active:bg-[#525db8] text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-[#5e6ad2]/25"
+                  className="w-full py-2.5 px-4 rounded-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  {isSettingPhone ? (
-                    <span className="animate-spin text-white">◷</span>
-                  ) : (
-                    <Smartphone className="w-4 h-4" />
-                  )}
-                  <span>
-                    {isSettingPhone ? 'Preparing Image...' : '📱 Set as Phone Wallpaper'}
-                  </span>
+                  <Smartphone className="w-4 h-4" />
+                  <span>{isSettingPhone ? 'Preparing Image...' : 'Set as Phone Wallpaper'}</span>
                 </button>
               </div>
 
               {/* Desktop / PC Wallpaper Card */}
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-[#1a1a24] via-[#121215] to-[#121215] border border-[#2e2e38] flex flex-col justify-between gap-3 shadow-lg">
+              <div className="p-4 rounded-xl bg-[#f4ead5] dark:bg-[#231910] border border-[#c9b086] dark:border-[#38281a] flex flex-col justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0 border border-white/15">
+                  <div className="w-10 h-10 rounded-lg bg-[#e8d6b6] dark:bg-[#2e2116] text-[#4a2c18] dark:text-[#d49a3a] flex items-center justify-center shrink-0 border border-[#c9b086] dark:border-[#38281a]">
                     <Laptop className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-bold text-sm text-white">Set as Desktop Wallpaper</h4>
-                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-white/10 text-zinc-300 border border-white/15">
-                        PC / Windows / Mac
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
-                      1-Click Windows Auto-Setter script (.bat) or instant right-click background shortcut.
+                    <h4 className="font-bold text-sm text-[#24160b] dark:text-[#f5ead6]">
+                      Set as Desktop Wallpaper
+                    </h4>
+                    <p className="text-xs text-[#5e432c] dark:text-[#b59d7d] mt-0.5 leading-relaxed">
+                      Windows 1-click script (.bat) or instant right-click background setup for PC and Mac.
                     </p>
                   </div>
                 </div>
@@ -948,19 +948,20 @@ exit
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     id="btn-set-desktop-windows-script"
+                    type="button"
                     onClick={handleDownloadWindowsWallpaperBat}
-                    className="py-2.5 px-3 rounded-xl bg-[#22222b] hover:bg-[#2b2b36] active:bg-[#1a1a22] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-[#383845] shadow-sm"
-                    title="Downloads 1-click Windows script that sets desktop instantly"
+                    className="py-2.5 px-3 rounded-lg bg-[#4a2c18] hover:bg-[#5e3920] dark:bg-[#2e2116] dark:hover:bg-[#3c2b1c] text-[#f8efe0] font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-transparent dark:border-[#4a3523]"
                   >
-                    <Terminal className="w-3.5 h-3.5 text-[#8b95f6]" />
-                    <span>⚡ 1-Click Windows</span>
+                    <Terminal className="w-3.5 h-3.5" />
+                    <span>Windows Script</span>
                   </button>
                   <button
                     id="btn-set-desktop-guide"
+                    type="button"
                     onClick={() => setShowDesktopModal(true)}
-                    className="py-2.5 px-3 rounded-xl bg-[#18181b] hover:bg-[#202025] text-zinc-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-[#27272a]"
+                    className="py-2.5 px-3 rounded-lg bg-[#efe1c6] hover:bg-[#e5d1ac] dark:bg-[#1a120b] dark:hover:bg-[#261b12] text-[#24160b] dark:text-[#f5ead6] font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-[#c9b086] dark:border-[#38281a]"
                   >
-                    <HelpCircle className="w-3.5 h-3.5 text-zinc-500" />
+                    <HelpCircle className="w-3.5 h-3.5" />
                     <span>How it works</span>
                   </button>
                 </div>
@@ -971,141 +972,143 @@ exit
           {/* Download Formats Grid */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                <Download className="w-3.5 h-3.5 text-[#8b95f6]" />
-                All Download Formats
+              <span className="text-xs font-bold text-[#24160b] dark:text-[#f5ead6] flex items-center gap-1.5 font-western-display">
+                <Download className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
+                <span>Download by Screen Size</span>
               </span>
               {downloadStatus && (
-                <span className="text-xs font-mono text-[#8b95f6] animate-pulse">{downloadStatus}</span>
+                <span className="text-xs font-western-mono text-[#8f341b] dark:text-[#d49a3a]">{downloadStatus}</span>
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <button
+                type="button"
                 onClick={() => handleDownload('original')}
                 disabled={downloadingRes !== null}
-                className="p-3 rounded-2xl bg-[#5e6ad2] hover:bg-[#6c78e6] text-white font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer shadow-md shadow-[#5e6ad2]/20"
+                className="p-3 rounded-xl bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
               >
-                <div>
+                <div className="text-left">
                   <div className="font-bold">Original 4K</div>
-                  <div className="text-[10px] opacity-90 font-mono">Raw Master</div>
+                  <div className="text-[10px] opacity-90 font-western-mono">Raw Master</div>
                 </div>
                 <Download className="w-4 h-4" />
               </button>
 
               <button
+                type="button"
                 onClick={() => handleDownload('desktop')}
                 disabled={downloadingRes !== null}
-                className="p-3 rounded-2xl bg-[#121215] hover:bg-[#18181c] text-white border border-[#1f1f1f] hover:border-[#2e2e38] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
+                className="p-3 rounded-xl bg-[#f4ead5] hover:bg-[#e8d6b6] dark:bg-[#231910] dark:hover:bg-[#2e2116] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
               >
-                <div>
+                <div className="text-left">
                   <div>Desktop 16:9</div>
-                  <div className="text-[10px] text-zinc-400 font-mono">3840 × 2160 UHD</div>
+                  <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">3840 × 2160 UHD</div>
                 </div>
-                <Monitor className="w-4 h-4 text-zinc-400" />
+                <Monitor className="w-4 h-4 opacity-70" />
               </button>
 
               <button
+                type="button"
                 onClick={() => handleDownload('mobile')}
                 disabled={downloadingRes !== null}
-                className="p-3 rounded-2xl bg-[#121215] hover:bg-[#18181c] text-white border border-[#1f1f1f] hover:border-[#2e2e38] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
+                className="p-3 rounded-xl bg-[#f4ead5] hover:bg-[#e8d6b6] dark:bg-[#231910] dark:hover:bg-[#2e2116] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
               >
-                <div>
+                <div className="text-left">
                   <div>Mobile 9:16</div>
-                  <div className="text-[10px] text-zinc-400 font-mono">1440 × 2560 QHD</div>
+                  <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">1440 × 2560 QHD</div>
                 </div>
-                <Smartphone className="w-4 h-4 text-zinc-400" />
+                <Smartphone className="w-4 h-4 opacity-70" />
               </button>
 
               <button
+                type="button"
                 onClick={() => handleDownload('tablet')}
                 disabled={downloadingRes !== null}
-                className="p-3 rounded-2xl bg-[#121215] hover:bg-[#18181c] text-white border border-[#1f1f1f] hover:border-[#2e2e38] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
+                className="p-3 rounded-xl bg-[#f4ead5] hover:bg-[#e8d6b6] dark:bg-[#231910] dark:hover:bg-[#2e2116] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
               >
-                <div>
+                <div className="text-left">
                   <div>Tablet 4:3</div>
-                  <div className="text-[10px] text-zinc-400 font-mono">2048 × 1536 Retina</div>
+                  <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">2048 × 1536 Retina</div>
                 </div>
-                <Tablet className="w-4 h-4 text-zinc-400" />
+                <Tablet className="w-4 h-4 opacity-70" />
               </button>
             </div>
           </div>
 
-          {/* AdSense Placement */}
-          <div className="w-full pt-1">
-            <AdSensePlaceholder
-              format="banner-728x90"
-              slotId={`leaderboard-modal-${wallpaper.id}`}
-              onLearnMore={onOpenPrivacyModal}
-            />
-          </div>
-
-          {/* Similar Wallpapers (Unsplash / Pexels Related Grid) */}
+          {/* Related Wallpapers Grid */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white tracking-tight flex items-center gap-2">
+              <h3 className="font-western-display text-base font-bold text-[#24160b] dark:text-[#f5ead6] flex items-center gap-2">
+                <CompassRoseIcon className="w-4 h-4 text-[#8f341b] dark:text-[#d49a3a]" />
                 <span>Related 4K Wallpapers</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#5e6ad2]" />
               </h3>
               {relatedKeyword && (
-                <span className="text-xs text-zinc-400 font-mono">#{relatedKeyword}</span>
+                <span className="text-xs text-[#5e432c] dark:text-[#b59d7d] font-western-mono">{relatedKeyword}</span>
               )}
             </div>
 
             {isLoadingRelated ? (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="aspect-video rounded-2xl bg-[#121215] border border-[#1f1f1f] animate-pulse" />
+                  <div key={i} className="aspect-video rounded-xl bg-[#e8d6b6] dark:bg-[#241a11] animate-pulse" />
                 ))}
               </div>
             ) : relatedWallpapers.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {relatedWallpapers.map((relWp) => (
+                {relatedWallpapers.map((relWp) => {
+                  const relSrc = relWp.thumbnail || relWp.imageUrl || relWp.url || null;
+                  return (
                   <button
                     key={relWp.id}
+                    type="button"
                     onClick={() => handleSelectRelated(relWp)}
-                    className="group relative aspect-video rounded-2xl overflow-hidden bg-[#121215] border border-[#1f1f1f] hover:border-[#5e6ad2]/50 transition-all cursor-pointer text-left"
+                    className="group relative aspect-video rounded-xl overflow-hidden bg-[#e8d6b6] dark:bg-[#241a11] border border-[#c9b086] dark:border-[#38281a] hover:border-[#8f341b] dark:hover:border-[#d49a3a] transition-colors cursor-pointer text-left"
                   >
-                    <img
-                      src={relWp.thumbnail || relWp.imageUrl || relWp.url}
-                      alt={relWp.title}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-2 flex flex-col justify-end">
+                    {relSrc && (
+                      <img
+                        src={relSrc}
+                        alt={relWp.title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#160e08]/85 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-2 flex flex-col justify-end">
                       <span className="text-[11px] font-semibold text-white truncate">
                         {relWp.title}
                       </span>
-                      <span className="text-[10px] text-zinc-300 truncate">
+                      <span className="text-[10px] text-[#e2cdb0] truncate">
                         by {relWp.authorName}
                       </span>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             ) : null}
           </div>
 
-          {/* Tags & Creative License (Linear Aesthetic) */}
-          <div className="p-4 rounded-2xl bg-[#121215] border border-[#1f1f1f] space-y-3">
+          {/* Interactive Tags & License */}
+          <div className="p-4 rounded-xl bg-[#f4ead5] dark:bg-[#140e09] border border-[#c9b086] dark:border-[#38281a] space-y-3">
             <div className="flex flex-wrap gap-1.5">
               {wallpaper.tags.map((tag) => (
                 <button
                   key={tag}
+                  type="button"
                   onClick={() => {
                     onTagClick(tag);
                     onClose();
                   }}
-                  className="px-3 py-1 rounded-xl text-xs bg-[#18181f] hover:bg-[#202028] text-zinc-300 hover:text-white border border-[#272733] transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg text-xs bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#3d2716] dark:text-[#d8c3a5] border border-[#c9b086] dark:border-[#38281a] transition-colors cursor-pointer"
                 >
-                  #{tag}
+                  {tag}
                 </button>
               ))}
             </div>
 
-            <p className="text-xs text-zinc-500 leading-relaxed font-mono">
-              Téléchargez gratuitement ce fond d&apos;écran 4K ultra-haute définition &ldquo;{wallpaper.title}&rdquo; par {wallpaper.authorName}. Royalty-free under {licenseName}.
+            <p className="text-xs text-[#5e432c] dark:text-[#b59d7d] leading-relaxed font-western-mono">
+              {wallpaper.title} · by {wallpaper.authorName} · {licenseName}
             </p>
           </div>
         </div>
@@ -1113,83 +1116,69 @@ exit
         {/* Desktop Setup Helper Modal */}
         {showDesktopModal && (
           <div
-            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
+            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-[#140e09]/80 backdrop-blur-sm"
             onClick={() => setShowDesktopModal(false)}
           >
             <div
-              className="w-full max-w-lg bg-white dark:bg-[#151722] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 text-zinc-900 dark:text-zinc-100"
+              className="w-full max-w-lg bg-[#f8efe0] dark:bg-[#1a120b] border border-[#c9b086] dark:border-[#38281a] rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 text-[#24160b] dark:text-[#f5ead6]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between pb-2 border-b border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center justify-between pb-2 border-b border-[#c9b086]/70 dark:border-[#38281a]">
                 <div className="flex items-center gap-2">
-                  <Laptop className="w-5 h-5 text-blue-500" />
-                  <h3 className="font-bold text-base">Set as Desktop Wallpaper</h3>
+                  <Laptop className="w-5 h-5 text-[#8f341b] dark:text-[#d49a3a]" />
+                  <h3 className="font-western-display font-bold text-base">Set as Desktop Wallpaper</h3>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setShowDesktopModal(false)}
-                  className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  className="p-1 rounded-lg text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="space-y-3.5 text-xs">
-                {/* Method 1: 1-Click Windows Auto-Set */}
-                <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
-                      <Terminal className="w-4 h-4" />
-                      Option 1: Windows 1-Click Auto-Setter (.bat)
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-600 dark:text-blue-400">
-                      Recommended for PC
-                    </span>
+              <div className="space-y-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-[#f4ead5] dark:bg-[#231910] border border-[#c9b086] dark:border-[#38281a] space-y-2">
+                  <div className="font-bold text-[#8f341b] dark:text-[#d49a3a] flex items-center gap-1.5">
+                    <Terminal className="w-4 h-4" />
+                    <span>Option 1: Windows 1-Click Script (.bat)</span>
                   </div>
-                  <p className="text-zinc-600 dark:text-zinc-300 leading-relaxed text-[11px]">
-                    Downloads a lightweight script that automatically fetches this raw 4K wallpaper and applies it immediately to your Windows desktop using the native Win32 API.
+                  <p className="text-[#5e432c] dark:text-[#b59d7d] leading-relaxed text-[11px]">
+                    Downloads a small script that fetches the 4K wallpaper and applies it to your Windows desktop automatically.
                   </p>
                   <button
+                    type="button"
                     onClick={() => {
                       handleDownloadWindowsWallpaperBat();
                       setShowDesktopModal(false);
                     }}
-                    className="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                    className="w-full py-2 px-3 rounded-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download & Apply via 1-Click Script</span>
+                    <span>Download 1-Click Script</span>
                   </button>
                 </div>
 
-                {/* Method 2: Browser Right-Click */}
-                <div className="p-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/60 space-y-1.5">
-                  <div className="font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
-                    <span>Option 2: Browser Right-Click (Instant)</span>
-                  </div>
-                  <p className="text-zinc-600 dark:text-zinc-400 leading-relaxed text-[11px]">
-                    In Chrome, Microsoft Edge, or Firefox: Simply <strong>right-click</strong> the wallpaper image preview above, and select <span className="text-emerald-600 dark:text-emerald-400 font-semibold">"Set as desktop background"</span> (Définir comme arrière-plan du bureau / تعيين كخلفية لسطح المكتب).
+                <div className="p-3.5 rounded-xl bg-[#f4ead5] dark:bg-[#231910] border border-[#c9b086] dark:border-[#38281a] space-y-1">
+                  <div className="font-bold">Option 2: Browser Right-Click</div>
+                  <p className="text-[#5e432c] dark:text-[#b59d7d] leading-relaxed text-[11px]">
+                    Right-click the wallpaper preview above and choose <strong>"Set as desktop background"</strong>.
                   </p>
                 </div>
 
-                {/* Method 3: Mac / Apple */}
-                <div className="p-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/60 space-y-1.5">
-                  <div className="font-bold text-zinc-900 dark:text-white">
-                    Option 3: macOS (Apple Mac)
-                  </div>
-                  <p className="text-zinc-600 dark:text-zinc-400 leading-relaxed text-[11px]">
-                    Click <strong>"Original 4K"</strong> download ➔ open your Downloads folder ➔ right-click the image file ➔ click <strong>"Set Desktop Picture"</strong>.
+                <div className="p-3.5 rounded-xl bg-[#f4ead5] dark:bg-[#231910] border border-[#c9b086] dark:border-[#38281a] space-y-1">
+                  <div className="font-bold">Option 3: macOS</div>
+                  <p className="text-[#5e432c] dark:text-[#b59d7d] leading-relaxed text-[11px]">
+                    Click <strong>"Original 4K"</strong>, right-click the saved file in Finder, and select <strong>"Set Desktop Picture"</strong>.
                   </p>
-                </div>
-
-                {/* Browser security info */}
-                <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-[11px] text-amber-800 dark:text-amber-300">
-                  🔒 <strong>Browser Security Note:</strong> Standard web browsers do not allow websites to silently alter OS system files or desktop wallpapers without user interaction for safety.
                 </div>
               </div>
 
               <div className="pt-2 flex justify-end">
                 <button
+                  type="button"
                   onClick={() => setShowDesktopModal(false)}
-                  className="px-4 py-2 rounded-xl bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-semibold text-xs transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#4a2c18] hover:bg-[#5e3920] dark:bg-[#2e2116] text-[#f8efe0] font-semibold text-xs transition-colors cursor-pointer"
                 >
                   Close
                 </button>

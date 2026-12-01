@@ -3,20 +3,15 @@ import { useState, useEffect, useCallback } from 'react';
 export type ThemePreference = 'system' | 'dark' | 'light';
 export type ActiveTheme = 'dark' | 'light';
 
-const STORAGE_KEY = 'pixeldrop_theme_preference';
+const STORAGE_KEY = 'pixeldrop_western_theme_v1';
 
 /**
  * System preference detection hook with persistent user override
- * 
- * - Detects OS setting via window.matchMedia('(prefers-color-scheme: dark)')
- * - Listens for dynamic OS theme changes in real time
- * - Respects and persistently saves user overrides in localStorage
- * - Seamlessly synchronizes documentElement classes (.dark) and style.colorScheme
+ * Defaults to 'light' (Aged Parchment Map) while supporting 'dark' (Frontier Nightfall)
  */
 export function useSystemTheme() {
-  // 1. Read persistent user override or fallback to 'system'
   const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => {
-    if (typeof window === 'undefined') return 'system';
+    if (typeof window === 'undefined') return 'light';
     try {
       const stored = localStorage.getItem(STORAGE_KEY) as ThemePreference | null;
       if (stored === 'dark' || stored === 'light' || stored === 'system') {
@@ -25,7 +20,7 @@ export function useSystemTheme() {
     } catch {
       // Storage unavailable fallback
     }
-    return 'dark';
+    return 'light';
   });
 
   // 2. Track OS system preference match

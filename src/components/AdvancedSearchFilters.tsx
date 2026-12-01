@@ -29,18 +29,18 @@ export const PEXELS_COLOR_PALETTES: {
   border?: string;
 }[] = [
   { id: 'all', name: 'All Colors', hex: 'transparent' },
-  { id: 'red', name: 'Red', hex: '#ef4444' },
-  { id: 'orange', name: 'Orange', hex: '#f97316' },
-  { id: 'yellow', name: 'Yellow', hex: '#eab308' },
-  { id: 'green', name: 'Green', hex: '#22c55e' },
-  { id: 'turquoise', name: 'Turquoise', hex: '#06b6d4' },
-  { id: 'blue', name: 'Blue', hex: '#3b82f6' },
-  { id: 'violet', name: 'Violet', hex: '#8b5cf6' },
-  { id: 'pink', name: 'Pink', hex: '#ec4899' },
-  { id: 'brown', name: 'Brown', hex: '#78350f' },
-  { id: 'black', name: 'Black', hex: '#18181b', border: '#3f3f46' },
-  { id: 'gray', name: 'Gray', hex: '#71717a' },
-  { id: 'white', name: 'White', hex: '#f4f4f5', border: '#d4d4d8' },
+  { id: 'red', name: 'Red', hex: '#c83e2b' },
+  { id: 'orange', name: 'Orange', hex: '#d97724' },
+  { id: 'yellow', name: 'Yellow', hex: '#d4a22c' },
+  { id: 'green', name: 'Green', hex: '#3d7a47' },
+  { id: 'turquoise', name: 'Turquoise', hex: '#1e8a8a' },
+  { id: 'blue', name: 'Blue', hex: '#2e5d8c' },
+  { id: 'violet', name: 'Violet', hex: '#6c4f8c' },
+  { id: 'pink', name: 'Pink', hex: '#b84c78' },
+  { id: 'brown', name: 'Brown', hex: '#6e4226' },
+  { id: 'black', name: 'Black', hex: '#181411', border: '#4b3b2c' },
+  { id: 'gray', name: 'Gray', hex: '#716a63' },
+  { id: 'white', name: 'White', hex: '#f4efe6', border: '#c9b086' },
 ];
 
 export const PEXELS_RESOLUTION_RANGES: {
@@ -83,64 +83,52 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
   };
 
   return (
-    <div
-      id="advanced-search-filters-container"
-      className="w-full text-xs select-none"
-    >
-      {/* Pexels Style Filter Bar */}
+    <div id="advanced-search-filters-container" className="w-full text-xs select-none">
+      {/* Filter Toggle Row */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Filters Toggle Button */}
           <button
             type="button"
             onClick={() => setIsOpen(!isOpen)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-all cursor-pointer border ${
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${
               isOpen || hasActiveFilters
-                ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-transparent shadow-xs font-semibold'
-                : 'bg-zinc-100 hover:bg-zinc-200 dark:bg-[#1a1c24] dark:hover:bg-[#222530] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                ? 'bg-[#4a2c18] text-[#f8efe0] border-[#4a2c18] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#d49a3a] font-semibold'
+                : 'bg-[#f8efe0] hover:bg-[#eddcc0] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] text-[#3d2716] dark:text-[#d8c3a5] border-[#c9b086] dark:border-[#38281a]'
             }`}
             aria-expanded={isOpen}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Filters</span>
-            {hasActiveFilters && (
-              <span className="w-4 h-4 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">
-                {activeCount}
-              </span>
-            )}
+            <span>Filters{hasActiveFilters ? ` (${activeCount})` : ''}</span>
             {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
 
-          {/* Active Filter Chips */}
           {selectedResolution !== 'all' && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 dark:bg-[#1a1c24] text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 text-xs">
-              <Maximize2 className="w-3 h-3 text-emerald-500" />
-              <span>{currentResolutionObj?.label.split(' ')[0]} {currentResolutionObj?.badge}</span>
-              <button
-                onClick={() => onChangeResolution('all')}
-                className="hover:text-rose-500 cursor-pointer ml-0.5"
-                title="Remove resolution filter"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </span>
+            <button
+              type="button"
+              onClick={() => onChangeResolution('all')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f8efe0] dark:bg-[#1d150e] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] text-xs cursor-pointer hover:border-[#8f341b]"
+              title="Remove resolution filter"
+            >
+              <Maximize2 className="w-3 h-3 text-[#8f341b] dark:text-[#d49a3a]" />
+              <span>{currentResolutionObj?.badge}</span>
+              <X className="w-3 h-3 opacity-70" />
+            </button>
           )}
 
           {selectedColor !== 'all' && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 dark:bg-[#1a1c24] text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 text-xs">
+            <button
+              type="button"
+              onClick={() => onChangeColor('all')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f8efe0] dark:bg-[#1d150e] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] text-xs cursor-pointer hover:border-[#8f341b]"
+              title="Remove color filter"
+            >
               <span
-                className="w-2.5 h-2.5 rounded-full border border-black/20"
+                className="w-2.5 h-2.5 rounded-full border border-black/25"
                 style={{ backgroundColor: currentColorObj?.hex || selectedColor }}
               />
               <span className="capitalize">{currentColorObj?.name || selectedColor}</span>
-              <button
-                onClick={() => onChangeColor('all')}
-                className="hover:text-rose-500 cursor-pointer ml-0.5"
-                title="Remove color filter"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </span>
+              <X className="w-3 h-3 opacity-70" />
+            </button>
           )}
         </div>
 
@@ -148,21 +136,21 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
           <button
             type="button"
             onClick={onResetFilters}
-            className="flex items-center gap-1 text-xs text-rose-500 hover:text-rose-600 dark:hover:text-rose-400 font-medium cursor-pointer"
+            className="flex items-center gap-1 text-xs text-[#8f341b] dark:text-[#d49a3a] hover:underline font-semibold cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
-            <span>Reset filters</span>
+            <span>Reset</span>
           </button>
         )}
       </div>
 
-      {/* Expanded Linear / Pexels Style Clean Filter Options */}
+      {/* Expanded Filter Panel */}
       {isOpen && (
-        <div className="mt-3 p-4 rounded-2xl bg-[#121215] border border-[#1f1f1f] space-y-4 animate-in fade-in duration-150 shadow-2xl">
+        <div className="mt-3 p-4 rounded-xl bg-[#f8efe0] dark:bg-[#1d150e] border border-[#c9b086] dark:border-[#38281a] space-y-4 shadow-sm">
           {/* Resolution Options */}
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-white flex items-center gap-1.5 font-['Plus_Jakarta_Sans',sans-serif]">
-              <Maximize2 className="w-3.5 h-3.5 text-[#8b95f6]" />
+            <div className="text-xs font-semibold text-[#24160b] dark:text-[#f5ead6] flex items-center gap-1.5">
+              <Maximize2 className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
               <span>Resolution Quality</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -171,11 +159,12 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
                 return (
                   <button
                     key={res.id}
+                    type="button"
                     onClick={() => onChangeResolution(res.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer border whitespace-nowrap ${
                       isSelected
-                        ? 'bg-[#1f1f26] text-white border-[#5e6ad2] shadow-sm shadow-[#5e6ad2]/20 font-semibold'
-                        : 'bg-[#18181b] text-zinc-300 border-[#27272a] hover:border-[#383840] hover:text-white'
+                        ? 'bg-[#8f341b] text-[#fffaf0] border-[#8f341b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#d49a3a] font-semibold'
+                        : 'bg-[#efe1c6]/80 hover:bg-[#e5d1ac] text-[#3d2716] border-[#cfb68a] dark:bg-[#261b12] dark:hover:bg-[#332418] dark:text-[#d8c3a5] dark:border-[#3e2c1d]'
                     }`}
                   >
                     {res.label}
@@ -188,14 +177,14 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
           {/* Color Palette Options */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <div className="text-xs font-semibold text-white flex items-center gap-1.5 font-['Plus_Jakarta_Sans',sans-serif]">
-                <Palette className="w-3.5 h-3.5 text-[#8b95f6]" />
+              <div className="text-xs font-semibold text-[#24160b] dark:text-[#f5ead6] flex items-center gap-1.5">
+                <Palette className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
                 <span>Color Palette</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCustomHexInput(!showCustomHexInput)}
-                className="text-[11px] text-[#8b95f6] hover:underline cursor-pointer"
+                className="text-[11px] font-semibold text-[#8f341b] dark:text-[#d49a3a] hover:underline cursor-pointer"
               >
                 {showCustomHexInput ? 'Hide Custom Hex' : '+ Custom Hex'}
               </button>
@@ -205,14 +194,14 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
               <form onSubmit={handleApplyCustomHex} className="flex items-center gap-2 pb-1">
                 <input
                   type="text"
-                  placeholder="#5e6ad2"
+                  placeholder="#8f341b"
                   value={customHexInput}
                   onChange={(e) => setCustomHexInput(e.target.value)}
-                  className="px-3 py-1.5 rounded-xl bg-[#18181b] border border-[#27272a] text-xs text-white font-mono w-28 focus:outline-none focus:border-[#5e6ad2]"
+                  className="px-3 py-1.5 rounded-lg bg-[#fffaf0] dark:bg-[#140e09] border border-[#c9b086] dark:border-[#38281a] text-xs text-[#24160b] dark:text-[#f5ead6] font-western-mono w-28 focus:outline-none focus:border-[#8f341b] dark:focus:border-[#d49a3a]"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 rounded-xl bg-[#5e6ad2] text-white font-medium text-xs cursor-pointer hover:bg-[#6c78e6]"
+                  className="px-3 py-1.5 rounded-lg bg-[#8f341b] dark:bg-[#d49a3a] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs cursor-pointer"
                 >
                   Apply
                 </button>
@@ -225,20 +214,22 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
                 return (
                   <button
                     key={color.id}
+                    type="button"
                     onClick={() => onChangeColor(color.id as PexelsColorPalette)}
                     className={`relative w-6 h-6 rounded-full flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
-                      isSelected ? 'ring-2 ring-[#5e6ad2] ring-offset-2 ring-offset-[#121215]' : ''
+                      isSelected ? 'ring-2 ring-[#8f341b] dark:ring-[#d49a3a] ring-offset-2 ring-offset-[#f8efe0] dark:ring-offset-[#1d150e]' : ''
                     }`}
                     style={{
-                      backgroundColor: color.id === 'all' ? '#a1a1aa' : color.hex,
-                      border: color.border ? `1px solid ${color.border}` : '1px solid rgba(255,255,255,0.15)',
+                      backgroundColor: color.id === 'all' ? '#b89e78' : color.hex,
+                      border: color.border ? `1px solid ${color.border}` : '1px solid rgba(36,22,11,0.2)',
                     }}
                     title={color.name}
+                    aria-label={color.name}
                   >
                     {isSelected && (
                       <Check
                         className={`w-3 h-3 ${
-                          color.id === 'white' || color.id === 'yellow' ? 'text-black' : 'text-white'
+                          color.id === 'white' || color.id === 'yellow' ? 'text-[#24160b]' : 'text-white'
                         }`}
                       />
                     )}

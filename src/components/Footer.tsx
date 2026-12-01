@@ -1,6 +1,6 @@
 import React from 'react';
-import { ShieldCheck, Heart, Sparkles, Mail, FileText, Scale, DownloadCloud } from 'lucide-react';
 import { WallpaperCategory } from '../types';
+import { CowboyHatIcon, FrontierMapDivider } from './WesternMotifs';
 
 export type LegalTab = 'privacy' | 'terms' | 'dmca' | 'contact';
 
@@ -28,82 +28,85 @@ export const Footer: React.FC<FooterProps> = ({
   return (
     <footer
       id="global-footer"
-      className="w-full mt-16 border-t border-zinc-200 dark:border-[#1f1f1f] bg-zinc-100 dark:bg-[#0c0c0e] text-zinc-600 dark:text-zinc-400 text-xs relative z-10 transition-colors"
+      className="w-full mt-14 border-t border-[#c9b086] dark:border-[#38281a] bg-[#e9d8b8]/92 dark:bg-[#110c08]/95 text-[#5e432c] dark:text-[#b59d7d] text-xs relative z-10 transition-colors"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Col 1: Brand & Mission */}
+        <FrontierMapDivider />
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pt-2">
+          {/* Col 1: Brand */}
           <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-[#5e6ad2] flex items-center justify-center text-white shadow-xs">
-                <DownloadCloud className="w-4 h-4 stroke-[2.2]" />
-              </div>
-              <span className="font-bold text-zinc-900 dark:text-white text-base tracking-tight font-['Inter',system-ui,sans-serif]">
-                Pixel<span className="text-[#8b95f6]">Drop</span>
+            <div className="flex items-center gap-2.5 text-[#24160b] dark:text-[#f5ead6]">
+              <CowboyHatIcon className="w-6 h-4 text-[#8f341b] dark:text-[#d49a3a]" />
+              <span className="font-western-display font-bold text-lg tracking-tight">
+                PixelDrop
               </span>
             </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-              High quality 4K and Ultra HD wallpapers for desktop, phone and tablet. Download royalty-free backgrounds created by global artists.
+            <p className="text-xs text-[#5e432c] dark:text-[#b59d7d] leading-relaxed">
+              Free 4K and Ultra HD wallpapers for desktop, phone, and tablet. Explore frontier vistas, desert canyons, nature, and minimalist art.
             </p>
-            <div className="flex items-center gap-2 pt-1 text-[10px] font-mono">
-              <span className="px-2 py-0.5 rounded bg-zinc-200 dark:bg-[#141418] dark:border dark:border-[#1f1f1f] text-zinc-800 dark:text-zinc-200 font-semibold">
-                Ultra HD 4K
-              </span>
-              <span className="px-2 py-0.5 rounded bg-[#5e6ad2]/15 text-[#8b95f6] font-semibold border border-[#5e6ad2]/20">
-                100% Free
-              </span>
+            <div className="text-[11px] font-western-mono text-[#8f341b] dark:text-[#d49a3a]">
+              Ultra HD 4K · Desktop &amp; Mobile · Free Personal Use
             </div>
           </div>
 
           {/* Col 2: Popular Categories */}
           <div>
-            <h4 className="font-semibold text-zinc-900 dark:text-white text-xs mb-3 uppercase tracking-wider">
-              Popular Wallpapers
+            <h4 className="font-western-display font-bold text-[#24160b] dark:text-[#f5ead6] text-sm mb-3">
+              Popular Trails
             </h4>
-            <ul className="space-y-2 text-[11px]">
-              {['nature', 'amoled', 'anime', 'cars', 'space', 'minimalist'].map((cat) => (
-                <li key={cat}>
+            <ul className="space-y-2 text-xs">
+              {[
+                { id: 'western', label: 'Wild West & Frontier' },
+                { id: 'nature', label: 'Nature & Mountains' },
+                { id: 'amoled', label: 'Dark & AMOLED' },
+                { id: 'space', label: 'Deep Space' },
+                { id: 'minimalist', label: 'Minimalist' },
+                { id: 'cars', label: 'Classic & Supercars' },
+              ].map((cat) => (
+                <li key={cat.id}>
                   <button
-                    onClick={() => onSelectCategory?.(cat as WallpaperCategory)}
-                    className="hover:text-[#5e6ad2] dark:hover:text-[#8b95f6] transition-colors cursor-pointer capitalize"
+                    type="button"
+                    onClick={() => onSelectCategory?.(cat.id as WallpaperCategory)}
+                    className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                   >
-                    {cat === 'amoled' ? 'Dark & AMOLED' : `${cat} Wallpapers`}
+                    {cat.label}
                   </button>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Col 3: Explore & Saved */}
+          {/* Col 3: Explore */}
           <div>
-            <h4 className="font-semibold text-zinc-900 dark:text-white text-xs mb-3 uppercase tracking-wider">
+            <h4 className="font-western-display font-bold text-[#24160b] dark:text-[#f5ead6] text-sm mb-3">
               Explore
             </h4>
-            <ul className="space-y-2 text-[11px]">
+            <ul className="space-y-2 text-xs">
               <li>
                 <button
+                  type="button"
                   onClick={() => onSelectCategory?.('trending')}
-                  className="hover:text-[#5e6ad2] dark:hover:text-[#8b95f6] transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  <Sparkles className="w-3 h-3 text-[#8b95f6]" />
                   Trending Wallpapers
                 </button>
               </li>
               <li>
                 <button
+                  type="button"
                   onClick={() => onOpenFavorites?.()}
-                  className="hover:text-[#5e6ad2] dark:hover:text-[#8b95f6] transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  <Heart className="w-3 h-3 text-rose-500" />
                   Saved Wallpapers
                 </button>
               </li>
               <li>
                 <button
+                  type="button"
                   onClick={() => handleLegalClick('contact', '/contact')}
-                  className="hover:text-[#5e6ad2] dark:hover:text-[#8b95f6] transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  <Mail className="w-3 h-3 text-[#8b95f6]" />
                   Contact &amp; Submit
                 </button>
               </li>
@@ -112,35 +115,34 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Col 4: Legal & Policies */}
           <div>
-            <h4 className="font-semibold text-zinc-900 dark:text-white text-xs mb-3 uppercase tracking-wider flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#8b95f6]" />
-              Legal &amp; Policy
+            <h4 className="font-western-display font-bold text-[#24160b] dark:text-[#f5ead6] text-sm mb-3">
+              Legal &amp; License
             </h4>
-            <ul className="space-y-2 text-[11px]">
+            <ul className="space-y-2 text-xs">
               <li>
                 <button
+                  type="button"
                   onClick={() => handleLegalClick('privacy', '/privacy')}
-                  className="hover:text-[#5e6ad2] dark:hover:text-[#8b95f6] transition-colors cursor-pointer flex items-center gap-1"
+                  className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  <FileText className="w-3 h-3 text-zinc-400" />
                   Privacy Policy (GDPR / CCPA)
                 </button>
               </li>
               <li>
                 <button
+                  type="button"
                   onClick={() => handleLegalClick('terms', '/terms')}
-                  className="hover:text-[#5e6ad2] dark:hover:text-[#8b95f6] transition-colors cursor-pointer flex items-center gap-1"
+                  className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  <Scale className="w-3 h-3 text-zinc-400" />
                   Terms of Service &amp; License
                 </button>
               </li>
               <li>
                 <button
+                  type="button"
                   onClick={() => handleLegalClick('dmca', '/dmca')}
-                  className="hover:text-[#5e6ad2] dark:hover:text-[#8b95f6] transition-colors cursor-pointer flex items-center gap-1"
+                  className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  <ShieldCheck className="w-3 h-3 text-rose-500" />
                   DMCA Copyright
                 </button>
               </li>
@@ -148,19 +150,18 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
         </div>
 
-        {/* Bottom copyright */}
-        <div className="pt-6 border-t border-zinc-200 dark:border-[#1f1f1f] flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-zinc-500">
-          <p>© {currentYear} PixelDrop. Free 4K wallpapers for personal use.</p>
-          <div className="flex items-center gap-4">
-            <button onClick={() => handleLegalClick('privacy', '/privacy')} className="hover:underline">
+        <div className="pt-6 border-t border-[#c9b086]/60 dark:border-[#38281a] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5e432c] dark:text-[#b59d7d]">
+          <p>© {currentYear} PixelDrop. Free 4K wallpapers for desktop and mobile.</p>
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => handleLegalClick('privacy', '/privacy')} className="hover:underline cursor-pointer">
               Privacy
             </button>
-            <span>•</span>
-            <button onClick={() => handleLegalClick('terms', '/terms')} className="hover:underline">
+            <span aria-hidden="true">·</span>
+            <button type="button" onClick={() => handleLegalClick('terms', '/terms')} className="hover:underline cursor-pointer">
               Terms
             </button>
-            <span>•</span>
-            <button onClick={() => handleLegalClick('dmca', '/dmca')} className="hover:underline">
+            <span aria-hidden="true">·</span>
+            <button type="button" onClick={() => handleLegalClick('dmca', '/dmca')} className="hover:underline cursor-pointer">
               DMCA
             </button>
           </div>

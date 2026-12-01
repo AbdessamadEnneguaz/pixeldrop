@@ -16,7 +16,6 @@ import { AdvancedSearchFilters } from './components/AdvancedSearchFilters';
 import { MasonryGrid } from './components/MasonryGrid';
 import { WallpaperModal } from './components/WallpaperModal';
 import { Footer } from './components/Footer';
-import { AdSensePlaceholder } from './components/AdSensePlaceholder';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { PrivacyAdSenseModal } from './components/PrivacyAdSenseModal';
 import { NextjsInstructionsModal } from './components/NextjsInstructionsModal';
@@ -26,10 +25,8 @@ const FAVORITES_STORAGE_KEY = 'pixeldrop_favorites_v3';
 
 export default function App() {
   const {
-    themePreference,
     resolvedTheme,
     isDark,
-    setThemePreference,
     toggleTheme,
   } = useSystemTheme();
 
@@ -54,6 +51,7 @@ export default function App() {
   // Modals state
   const [selectedWallpaper, setSelectedWallpaper] = useState<Wallpaper | null>(null);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'terms' | 'dmca' | 'contact'>('terms');
   const [isNextjsModalOpen, setIsNextjsModalOpen] = useState(false);
 
   // Favorites state with local storage persistence
@@ -227,10 +225,32 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen ${
-        isDark ? 'bg-[#0a0a0a] text-[#f4f4f5]' : 'bg-[#fafafa] text-zinc-900'
-      } flex flex-col font-['Inter',system-ui,sans-serif] selection:bg-[#5e6ad2] selection:text-white transition-colors`}
+      className={`min-h-screen relative ${
+        isDark ? 'bg-[#140e09] text-[#f5ead6]' : 'bg-[#efe3c9] text-[#24160b]'
+      } flex flex-col font-['Plus_Jakarta_Sans',sans-serif] selection:bg-[#8f341b]/25 transition-colors`}
     >
+      {/* Vintage Old Western Territory Map Background */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+      >
+        <div
+          className={`w-full h-full bg-cover bg-center bg-no-repeat ${
+            isDark ? 'opacity-[0.14] sepia contrast-125' : 'opacity-45 mix-blend-multiply'
+          }`}
+          style={{
+            backgroundImage: "url('/src/assets/images/western_old_map_bg_1796144798754.jpg')",
+          }}
+        />
+        <div
+          className={`absolute inset-0 ${
+            isDark
+              ? 'bg-gradient-to-b from-[#140e09]/60 via-transparent to-[#140e09]/85'
+              : 'bg-gradient-to-b from-[#efe3c9]/45 via-transparent to-[#e5d2ad]/65'
+          }`}
+        />
+      </div>
+
       {/* Navigation Bar */}
       <Navbar
         activeTab={activeTab}
@@ -241,29 +261,24 @@ export default function App() {
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         favoritesCount={favorites.length}
-        onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
+        selectedCategory={selectedCategory}
+        onSelectCategory={(cat) => {
+          setSelectedCategory(cat);
+          setSearchQuery('');
+        }}
+        onOpenPrivacyModal={() => {
+          setLegalModalTab('terms');
+          setIsPrivacyModalOpen(true);
+        }}
         onOpenNextjsModal={() => setIsNextjsModalOpen(true)}
-        themePreference={themePreference}
-        resolvedTheme={resolvedTheme}
-        onToggleTheme={toggleTheme}
-        onSetThemePreference={setThemePreference}
       />
 
-      {/* Top AdSense Leaderboard 728x90 */}
-      <div className="w-full px-4 pt-3 pb-1 relative z-10">
-        <AdSensePlaceholder
-          format="banner-728x90"
-          slotId="top-leaderboard-728x90"
-          onLearnMore={() => setIsPrivacyModalOpen(true)}
-        />
-      </div>
-
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 space-y-4 relative z-10">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4 relative z-10">
         {/* Wallpapers Discovery View */}
         {activeTab === 'wallpapers' && (
           <>
-            {/* Studio Hero Section */}
+            {/* Western Frontier Hero Section */}
             <PixelDropHero
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
@@ -275,7 +290,7 @@ export default function App() {
               totalCount={totalIndexed}
             />
 
-            {/* Category Navigation & Orientation Selector */}
+            {/* Orientation Selector & Theme Toggle */}
             <CategoryPills
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
@@ -285,6 +300,8 @@ export default function App() {
               orientation={orientation}
               onChangeOrientation={setOrientation}
               totalCount={wallpapers.length}
+              resolvedTheme={resolvedTheme}
+              onToggleTheme={toggleTheme}
             />
 
             {/* Advanced Filters (Color & Resolution) */}
@@ -309,18 +326,19 @@ export default function App() {
 
             {/* Active Search Banner */}
             {searchQuery && (
-              <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-100 dark:bg-[#121212] border border-zinc-200 dark:border-[#1f1f1f] text-xs text-zinc-700 dark:text-zinc-300">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#f8efe0] dark:bg-[#1d150e] border border-[#c9b086] dark:border-[#38281a] text-xs text-[#3d2716] dark:text-[#d8c3a5]">
                 <div className="flex items-center gap-2">
-                  <Search className="w-3.5 h-3.5 text-[#8b95f6]" />
+                  <Search className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
                   <span>
                     Searching 4K wallpapers for &ldquo;
-                    <strong className="text-zinc-900 dark:text-white font-semibold">{searchQuery}</strong>
+                    <strong className="text-[#24160b] dark:text-[#f5ead6] font-semibold">{searchQuery}</strong>
                     &rdquo;
                   </span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
-                  className="text-[#8b95f6] hover:text-[#a5affd] dark:text-[#8b95f6] dark:hover:text-[#a5affd] hover:underline font-semibold cursor-pointer flex items-center gap-1"
+                  className="text-[#8f341b] dark:text-[#d49a3a] hover:underline font-semibold cursor-pointer flex items-center gap-1"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>Clear search</span>
@@ -333,20 +351,21 @@ export default function App() {
         {/* Favorites Header View */}
         {activeTab === 'favorites' && (
           <div className="py-4 space-y-3">
-            <div className="p-4 rounded-xl bg-zinc-100 dark:bg-[#121212] border border-zinc-200 dark:border-[#1f1f1f] flex items-center justify-between">
-              <div className="flex items-center gap-2.5 text-zinc-900 dark:text-white font-semibold text-sm">
-                <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
-                <span>Your Saved Wallpapers ({favorites.length})</span>
+            <div className="p-4 rounded-xl bg-[#f8efe0] dark:bg-[#1d150e] border border-[#c9b086] dark:border-[#38281a] flex items-center justify-between">
+              <div className="flex items-center gap-2.5 text-[#24160b] dark:text-[#f5ead6] font-semibold text-sm">
+                <Heart className="w-4 h-4 text-[#8f341b] dark:text-[#d49a3a] fill-current" />
+                <span>Saved Wallpapers ({favorites.length})</span>
               </div>
               <button
+                type="button"
                 onClick={() => setActiveTab('wallpapers')}
-                className="text-xs text-[#8b95f6] hover:text-[#a5affd] hover:underline cursor-pointer font-medium"
+                className="text-xs text-[#8f341b] dark:text-[#d49a3a] hover:underline cursor-pointer font-semibold"
               >
                 ← Back to Wallpapers
               </button>
             </div>
             {favorites.length === 0 && (
-              <div className="py-16 text-center text-zinc-500 text-xs">
+              <div className="py-16 text-center text-[#5e432c] dark:text-[#b59d7d] text-xs">
                 You haven&apos;t saved any wallpapers yet. Hover on any wallpaper and click the heart icon to save it.
               </div>
             )}
@@ -373,7 +392,7 @@ export default function App() {
         />
       </main>
 
-      {/* Global Pro Studio Footer */}
+      {/* Global Studio Footer */}
       <Footer
         onSelectCategory={(cat) => {
           setSelectedCategory(cat);
@@ -384,7 +403,10 @@ export default function App() {
           setActiveTab('favorites');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onOpenLegal={() => setIsPrivacyModalOpen(true)}
+        onOpenLegal={(tab) => {
+          setLegalModalTab(tab);
+          setIsPrivacyModalOpen(true);
+        }}
       />
 
       {/* 4K Wallpaper Modal */}
@@ -394,7 +416,10 @@ export default function App() {
         onClose={() => setSelectedWallpaper(null)}
         onToggleFavorite={toggleFavorite}
         onTagClick={handleTagClick}
-        onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
+        onOpenPrivacyModal={() => {
+          setLegalModalTab('terms');
+          setIsPrivacyModalOpen(true);
+        }}
         onSelectWallpaper={(wp) => setSelectedWallpaper(wp)}
         categoryWallpapers={filteredWallpapers}
         categoryName={selectedCategory}
@@ -403,12 +428,18 @@ export default function App() {
       />
 
       {/* GDPR / CCPA Cookie Consent Banner */}
-      <CookieConsentBanner onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)} />
+      <CookieConsentBanner
+        onOpenPrivacyModal={() => {
+          setLegalModalTab('privacy');
+          setIsPrivacyModalOpen(true);
+        }}
+      />
 
-      {/* Privacy Policy & Google AdSense Modal */}
+      {/* License, Terms, Privacy & DMCA Modal */}
       <PrivacyAdSenseModal
         isOpen={isPrivacyModalOpen}
         onClose={() => setIsPrivacyModalOpen(false)}
+        initialTab={legalModalTab}
       />
 
       {/* Next.js & Vercel Stack Architecture Modal */}

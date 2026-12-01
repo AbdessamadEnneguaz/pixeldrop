@@ -70,6 +70,7 @@ const CATEGORY_SEARCH_QUERIES: Record<WallpaperCategory, string> = {
   city: 'city skyline tokyo new york architecture',
   amoled: 'amoled 4k black oled minimal dark wallpaper',
   cars: 'supercar luxury car sports automotive 4k wallpaper',
+  western: 'wild west desert canyon cowboy horse sunset frontier 4k',
 };
 
 // ==========================================

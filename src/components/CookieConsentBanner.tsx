@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Settings, Check, X, ExternalLink } from 'lucide-react';
+import { Settings, Check, X, ExternalLink } from 'lucide-react';
 import { ConsentSettings } from '../types';
+import { CowboyHatIcon } from './WesternMotifs';
 
 interface CookieConsentBannerProps {
   onOpenPrivacyModal: () => void;
@@ -79,50 +80,52 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({ onOpen
   return (
     <div
       id="cookie-consent-banner"
-      className="fixed bottom-4 left-4 right-4 md:left-8 md:right-8 lg:left-auto lg:right-8 lg:max-w-xl z-50 animate-in fade-in slide-in-from-bottom-6 duration-300"
+      className="fixed bottom-4 left-4 right-4 md:left-8 md:right-8 lg:left-auto lg:right-8 lg:max-w-xl z-50"
     >
-      <div className="p-4 sm:p-5 rounded-3xl border border-white/10 bg-zinc-950/90 backdrop-blur-2xl shadow-2xl text-zinc-100 relative">
+      <div className="p-4 sm:p-5 rounded-2xl border border-[#c9b086] dark:border-[#38281a] bg-[#f8efe0]/95 dark:bg-[#1a120b]/95 backdrop-blur-md shadow-2xl text-[#24160b] dark:text-[#f5ead6] relative">
         <div className="flex items-start gap-3.5">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
-            <Shield className="w-5 h-5" />
+          <div className="w-10 h-10 rounded-xl bg-[#e8d6b6] dark:bg-[#261b12] border border-[#c9b086] dark:border-[#38281a] flex items-center justify-center text-[#8f341b] dark:text-[#d49a3a] shrink-0">
+            <CowboyHatIcon className="w-6 h-4" />
           </div>
 
           <div className="flex-1">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-                Privacy & AdSense Consent
-                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-md bg-white/[0.06] text-indigo-300 border border-indigo-500/30 font-bold">
-                  GDPR & CCPA
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-western-display text-sm font-bold text-[#24160b] dark:text-[#f5ead6]">
+                  Privacy &amp; Cookie Preferences
+                </h3>
+                <span className="text-[11px] font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
+                  · GDPR &amp; CCPA
                 </span>
-              </h3>
+              </div>
               <button
+                type="button"
                 onClick={() => setIsVisible(false)}
-                className="text-zinc-400 hover:text-white p-1 cursor-pointer"
+                className="text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6] p-1 cursor-pointer"
                 aria-label="Dismiss banner"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="mt-1.5 text-xs text-zinc-300 leading-relaxed">
-              We and our advertising partners (including Google AdSense) utilize cookies and device identifiers to personalize wallpaper downloads, analyze traffic, and display relevant, non-intrusive advertisements. You can customize your preferences or opt out at any time.
+            <p className="mt-1.5 text-xs text-[#5e432c] dark:text-[#b59d7d] leading-relaxed">
+              We use essential local storage for your saved wallpapers and theme, plus optional cookies for traffic analytics and non-intrusive ads.
             </p>
 
-            {/* Expandable Preferences */}
             {showPreferences && (
-              <div className="mt-3.5 pt-3.5 border-t border-white/[0.08] space-y-2.5 text-xs">
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+              <div className="mt-3.5 pt-3.5 border-t border-[#c9b086]/60 dark:border-[#38281a] space-y-2.5 text-xs">
+                <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#f4ead5] dark:bg-[#231910] border border-[#c9b086]/70 dark:border-[#38281a]">
                   <div>
-                    <span className="font-semibold text-white">Strictly Necessary</span>
-                    <p className="text-[11px] text-zinc-400">Essential for wallpaper resizing, theme saving, and secure utility access.</p>
+                    <span className="font-semibold">Strictly Necessary</span>
+                    <p className="text-[11px] text-[#5e432c] dark:text-[#b59d7d]">Theme saving, favorites, and wallpaper downloads.</p>
                   </div>
-                  <span className="text-[11px] font-mono text-indigo-400 uppercase font-bold">Active</span>
+                  <span className="text-[11px] font-western-mono text-[#8f341b] dark:text-[#d49a3a] font-semibold">Active</span>
                 </div>
 
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+                <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#f4ead5] dark:bg-[#231910] border border-[#c9b086]/70 dark:border-[#38281a]">
                   <div>
-                    <span className="font-semibold text-white">Google AdSense & Marketing</span>
-                    <p className="text-[11px] text-zinc-400">Enables relevant contextual ads supporting free wallpaper hosting.</p>
+                    <span className="font-semibold">AdSense &amp; Analytics</span>
+                    <p className="text-[11px] text-[#5e432c] dark:text-[#b59d7d]">Supports free 4K wallpaper hosting.</p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
@@ -131,14 +134,14 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({ onOpen
                       onChange={(e) => setConsent({ ...consent, marketing: e.target.checked })}
                       className="sr-only peer"
                     />
-                    <div className="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
+                    <div className="w-9 h-5 bg-[#c9b086] dark:bg-[#38281a] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#8f341b] dark:peer-checked:bg-[#d49a3a]"></div>
                   </label>
                 </div>
 
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+                <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#f4ead5] dark:bg-[#231910] border border-[#c9b086]/70 dark:border-[#38281a]">
                   <div>
-                    <span className="font-semibold text-white">CCPA: Do Not Sell My Information</span>
-                    <p className="text-[11px] text-zinc-400">California Consumer Privacy Act opt-out preference.</p>
+                    <span className="font-semibold">CCPA: Do Not Sell Info</span>
+                    <p className="text-[11px] text-[#5e432c] dark:text-[#b59d7d]">California Consumer Privacy Act opt-out.</p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
@@ -147,26 +150,27 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({ onOpen
                       onChange={(e) => setConsent({ ...consent, doNotSellCCPA: e.target.checked })}
                       className="sr-only peer"
                     />
-                    <div className="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                    <div className="w-9 h-5 bg-[#c9b086] dark:bg-[#38281a] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#8f341b] dark:peer-checked:bg-[#d49a3a]"></div>
                   </label>
                 </div>
               </div>
             )}
 
-            {/* Buttons */}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#c9b086]/60 dark:border-[#38281a]">
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => setShowPreferences(!showPreferences)}
-                  className="text-xs text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                  className="text-xs text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6] flex items-center gap-1 cursor-pointer"
                 >
                   <Settings className="w-3.5 h-3.5" />
                   <span>{showPreferences ? 'Hide Options' : 'Customize'}</span>
                 </button>
-                <span className="text-zinc-600">•</span>
+                <span aria-hidden="true" className="text-[#c9b086] dark:text-[#38281a]">·</span>
                 <button
+                  type="button"
                   onClick={onOpenPrivacyModal}
-                  className="text-xs text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-xs text-[#8f341b] dark:text-[#d49a3a] hover:underline flex items-center gap-1 cursor-pointer font-semibold"
                 >
                   <span>Policy</span>
                   <ExternalLink className="w-2.5 h-2.5" />
@@ -176,23 +180,26 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({ onOpen
               <div className="flex items-center gap-2">
                 {showPreferences ? (
                   <button
+                    type="button"
                     onClick={handleSavePreferences}
-                    className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-all cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-lg bg-[#e8d6b6] hover:bg-[#dec79f] dark:bg-[#261b12] text-[#24160b] dark:text-[#f5ead6] text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    Save My Choices
+                    Save Choices
                   </button>
                 ) : (
                   <button
+                    type="button"
                     onClick={handleRejectNonEssential}
-                    className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 text-xs font-medium border border-white/[0.08] transition-all cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-[#f4ead5] hover:bg-[#e8d6b6] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] text-xs font-medium border border-[#c9b086] dark:border-[#38281a] transition-colors cursor-pointer"
                   >
                     Decline Optional
                   </button>
                 )}
 
                 <button
+                  type="button"
                   onClick={handleAcceptAll}
-                  className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg shadow-indigo-600/25 transition-all flex items-center gap-1 cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Accept All</span>

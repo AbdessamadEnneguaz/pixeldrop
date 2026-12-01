@@ -1,19 +1,29 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* 
- * Linear-Inspired Dark Theme Variables & Engine
- * Background: #0a0a0a, Cards: #121212, Borders: #1f1f1f, Accent: #5e6ad2 (Linear Indigo)
+/*
+ * Western Cartography & Frontier Design System
+ * Light (Parchment Map): Canvas #efe3c9, Surface #f8efe0, Border #c9b086, Ink #24160b, Accent #8f341b
+ * Dark (Frontier Nightfall): Canvas #140e09, Surface #1d150e, Border #38281a, Ink #f5ead6, Accent #d49a3a
  */
 :root {
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  --linear-bg: #0a0a0a;
-  --linear-card: #121212;
-  --linear-border: #1f1f1f;
-  --linear-accent: #5e6ad2;
+  --western-canvas: #efe3c9;
+  --western-surface: #f8efe0;
+  --western-border: #c9b086;
+  --western-ink: #24160b;
+  --western-accent: #8f341b;
+}
+
+.dark {
+  --western-canvas: #140e09;
+  --western-surface: #1d150e;
+  --western-border: #38281a;
+  --western-ink: #f5ead6;
+  --western-accent: #d49a3a;
 }
 
 html {
@@ -23,7 +33,11 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  background-color: #0a0a0a;
+  background-color: var(--western-canvas);
+  color-scheme: light;
+}
+
+html.dark {
   color-scheme: dark;
 }
 
@@ -31,14 +45,23 @@ body {
   overflow-x: hidden;
   min-height: 100vh;
   min-height: 100dvh;
-  background-color: #0a0a0a;
-  color: #f4f4f5;
-  font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+  background-color: var(--western-canvas);
+  color: var(--western-ink);
+  font-family: 'Plus Jakarta Sans', sans-serif;
 }
 
-/* Safe area utilities for iPhone notch, dynamic island, and home indicator */
+.font-western-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-western-mono {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Safe area utilities */
 .safe-top {
-  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-top: max(0.5rem, env(safe-area-inset-top));
 }
 
 .safe-bottom {
@@ -52,7 +75,6 @@ body {
   padding-right: env(safe-area-inset-right);
 }
 
-/* Touch action optimizations for smooth scrolling & responsive gestures */
 .touch-pan-y {
   touch-action: pan-y;
 }
@@ -65,33 +87,29 @@ body {
   touch-action: manipulation;
 }
 
-/* Hardware accelerated layer promotions to prevent paint jank */
 .gpu-layer {
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  perspective: 1000px;
-  -webkit-perspective: 1000px;
 }
 
-/* Custom smooth scrollbar styling */
+/* Custom smooth scrollbar */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(110, 74, 38, 0.08);
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(110, 74, 38, 0.35);
   border-radius: 9999px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(143, 52, 27, 0.55);
 }
 
-/* Hide scrollbar for clean horizontal mobile sliders while preserving smooth scrolling */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -100,10 +118,7 @@ body {
   scrollbar-width: none;
 }
 
-/* 
- * High-Performance Mobile Content Visibility & CSS Containment
- * Skips off-screen layout and paint to save CPU/GPU RAM and battery on mobile
- */
+/* Lightweight content-visibility containment for smooth 60fps scrolling */
 .wallpaper-card-contain {
   content-visibility: auto;
   contain-intrinsic-size: 1px 280px;
@@ -111,50 +126,28 @@ body {
 }
 
 @media (max-width: 768px) {
-  /* Disable expensive backdrop-blur on phones to eliminate GPU frame drops during scroll */
   .mobile-no-blur {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  
-  /* Smoother touch scrolling on mobile devices */
   * {
     -webkit-tap-highlight-color: transparent;
   }
 }
 
-/* Linear-inspired glassmorphism and glowing effects */
-.linear-glass {
-  background: rgba(18, 18, 18, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+/* Lightweight Western Interactive Surface Transitions (compositor-only, <= 180ms) */
+.western-card {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
-.linear-glow-input:focus-within {
-  border-color: rgba(94, 106, 210, 0.6);
-  box-shadow: 0 0 25px -4px rgba(94, 106, 210, 0.3), 0 0 0 1px rgba(94, 106, 210, 0.4);
+.western-card:hover {
+  transform: translateY(-2px);
 }
 
-.linear-card-hover {
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+@media (prefers-reduced-motion: reduce) {
+  .western-card,
+  .western-card:hover {
+    transition: none;
+    transform: none;
+  }
 }
-
-.linear-card-hover:hover {
-  border-color: rgba(94, 106, 210, 0.45);
-  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.8), 0 0 20px -5px rgba(94, 106, 210, 0.15);
-}
-
-.linear-pill {
-  background: #121212;
-  border: 1px solid #1f1f1f;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.linear-pill:hover {
-  background: #18181b;
-  border-color: rgba(94, 106, 210, 0.4);
-  color: #ffffff;
-  box-shadow: 0 0 12px -2px rgba(94, 106, 210, 0.2);
-}
-

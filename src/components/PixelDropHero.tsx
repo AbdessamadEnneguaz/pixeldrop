@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Search, X, Sparkles, TrendingUp, SlidersHorizontal } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, X } from 'lucide-react';
 import { WallpaperCategory } from '../types';
+import { CowboyHatIcon, CompassRoseIcon } from './WesternMotifs';
 
 interface PixelDropHeroProps {
   searchQuery: string;
@@ -10,23 +11,19 @@ interface PixelDropHeroProps {
   totalCount: number;
 }
 
-// User-specified priority tags + core curated genres
-const DYNAMIC_TAGS: {
-  id: WallpaperCategory | string;
+const GENRE_FILTERS: {
+  id: WallpaperCategory;
   label: string;
-  queryValue?: string;
-  categoryValue?: WallpaperCategory;
 }[] = [
-  { id: '4k', label: '#4K', queryValue: '4k', categoryValue: 'all' },
-  { id: 'cyberpunk', label: '#Cyberpunk', categoryValue: 'cyberpunk' },
-  { id: 'minimalist', label: '#Minimalist', categoryValue: 'minimalist' },
-  { id: 'nature', label: '#Nature', categoryValue: 'nature' },
-  { id: 'anime', label: '#Anime', categoryValue: 'anime' },
-  { id: 'abstract', label: '#Abstract', categoryValue: 'abstract' },
-  { id: 'amoled', label: '#Dark AMOLED', categoryValue: 'amoled' },
-  { id: 'space', label: '#Space', categoryValue: 'space' },
-  { id: 'cars', label: '#Cars', categoryValue: 'cars' },
-  { id: 'fantasy', label: '#Fantasy', categoryValue: 'fantasy' },
+  { id: 'all', label: 'All Wallpapers' },
+  { id: 'western', label: 'Wild West' },
+  { id: 'nature', label: 'Nature' },
+  { id: 'amoled', label: 'Dark & AMOLED' },
+  { id: 'space', label: 'Space' },
+  { id: 'minimalist', label: 'Minimalist' },
+  { id: 'cars', label: 'Cars' },
+  { id: 'anime', label: 'Anime' },
+  { id: 'abstract', label: 'Abstract' },
 ];
 
 export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
@@ -37,7 +34,11 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
   totalCount,
 }) => {
   const [localInput, setLocalInput] = useState(searchQuery);
-  const [isFocused, setIsFocused] = useState(false);
+  const [heroImgError, setHeroImgError] = useState(false);
+
+  useEffect(() => {
+    setLocalInput(searchQuery);
+  }, [searchQuery]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,118 +50,133 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
     onSearchChange('');
   };
 
-  const handleTagClick = (tag: typeof DYNAMIC_TAGS[0]) => {
-    if (tag.queryValue) {
-      setLocalInput(tag.queryValue);
-      onSearchChange(tag.queryValue);
-      if (tag.categoryValue) onSelectCategory(tag.categoryValue);
-    } else if (tag.categoryValue) {
-      setLocalInput('');
-      onSearchChange('');
-      onSelectCategory(tag.categoryValue);
-    }
-  };
-
   return (
-    <section className="relative w-full pt-8 pb-6 select-none overflow-hidden">
-      {/* Linear Ambient Glow Light Beam */}
-      <div 
-        className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-56 pointer-events-none opacity-40 blur-3xl -z-10"
-        style={{
-          background: 'radial-gradient(ellipse 70% 50% at 50% 0%, rgba(94, 106, 210, 0.25), transparent 70%)',
-        }}
-      />
-
-      <div className="max-w-4xl mx-auto px-4 text-center space-y-6">
-        {/* Sleek Linear Pill Kicker */}
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#121217] border border-[#272733] text-[11px] font-medium text-zinc-300 shadow-sm shadow-[#5e6ad2]/10 animate-in fade-in duration-300">
-          <Sparkles className="w-3.5 h-3.5 text-[#8b95f6]" />
-          <span>Curated Ultra-HD Archive · Free Personal &amp; Commercial</span>
-        </div>
-
-        {/* Centered High-Contrast Editorial Headline */}
-        <div className="space-y-2.5">
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white font-['Plus_Jakarta_Sans',sans-serif]">
-            Drop into <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-zinc-200 to-[#8b95f6]">Stunning 4K</span> Wallpapers
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-400 max-w-xl mx-auto leading-relaxed">
-            The world&apos;s highest fidelity repository for desktop and mobile screens. Over {totalCount > 0 ? totalCount.toLocaleString() : '12,000+'} master raw renders in true 3840×2160 resolution.
-          </p>
-        </div>
-
-        {/* Pexels Inspired Centered Glowing Search Bar */}
-        <form onSubmit={handleSubmit} className="relative max-w-2xl mx-auto">
-          <div
-            className={`relative flex items-center rounded-2xl bg-[#121212] border transition-all duration-300 shadow-2xl ${
-              isFocused
-                ? 'border-[#5e6ad2] ring-4 ring-[#5e6ad2]/20 shadow-[#5e6ad2]/15'
-                : 'border-[#1f1f1f] hover:border-[#2e2e38] shadow-black/80'
-            }`}
-          >
-            <div className="pl-4.5 pr-2 text-zinc-500">
-              <Search className={`w-5 h-5 transition-colors ${isFocused ? 'text-[#8b95f6]' : 'text-zinc-500'}`} />
+    <section className="w-full pt-4 pb-2">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Left Column: Frontier Typography + Interactive Search & Genre Strip */}
+        <div className="lg:col-span-7 flex flex-col justify-between bg-[#f8efe0]/92 dark:bg-[#1d150e]/92 border border-[#c9b086] dark:border-[#38281a] rounded-2xl p-5 sm:p-7 shadow-sm">
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-xs font-western-mono text-[#8f341b] dark:text-[#d49a3a]">
+              <CompassRoseIcon className="w-4 h-4 shrink-0" />
+              <span>4K &amp; Ultra HD Wallpaper Archive</span>
+              <span aria-hidden="true">·</span>
+              <span>{totalCount > 0 ? `${totalCount.toLocaleString()}+ Screens` : 'Desktop & Mobile'}</span>
             </div>
 
-            <input
-              id="hero-search-input"
-              type="text"
-              placeholder="Search 4K wallpapers by theme, mood, or style (e.g. Cyberpunk, Minimalist)..."
-              value={localInput}
-              onFocus={() => setIsFocused(true)}
-              onBlur={() => setIsFocused(false)}
-              onChange={(e) => setLocalInput(e.target.value)}
-              className="w-full bg-transparent py-4 text-sm sm:text-base text-white placeholder-zinc-500 focus:outline-none font-medium"
-            />
+            <h1 className="font-western-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold tracking-tight text-[#24160b] dark:text-[#f5ead6] leading-[1.15] [text-wrap:balance]">
+              Frontier Horizons &amp; 4K Wallpapers for Every Screen
+            </h1>
 
-            <div className="flex items-center gap-1.5 pr-2.5">
-              {localInput && (
+            <p className="text-sm sm:text-[15px] text-[#5e432c] dark:text-[#b59d7d] max-w-xl leading-relaxed">
+              Browse desert canyons, wild frontier photography, minimalist landscapes, and crisp 3840×2160 wallpapers formatted for desktop and phone.
+            </p>
+          </div>
+
+          {/* Interactive Search Input */}
+          <div className="mt-6 space-y-4">
+            <form onSubmit={handleSubmit} className="w-full">
+              <div className="flex items-center rounded-xl bg-[#fffaf0] dark:bg-[#140e09] border border-[#b99c6b] dark:border-[#493422] focus-within:border-[#8f341b] dark:focus-within:border-[#d49a3a] focus-within:ring-2 focus-within:ring-[#8f341b]/20 dark:focus-within:ring-[#d49a3a]/25 transition-all">
+                <Search className="w-4 h-4 text-[#78573a] dark:text-[#b59d7d] ml-3.5 shrink-0" />
+
+                <input
+                  id="hero-search-input"
+                  type="text"
+                  placeholder="Search 4K wallpapers (e.g. cowboy, canyon, sunset, dark)..."
+                  value={localInput}
+                  onChange={(e) => setLocalInput(e.target.value)}
+                  className="w-full bg-transparent px-3 py-3 text-sm text-[#24160b] dark:text-[#f5ead6] placeholder-[#8a6c4e] dark:placeholder-[#877156] focus:outline-none"
+                />
+
+                {localInput && (
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    className="p-2 text-[#78573a] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6] cursor-pointer"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+
                 <button
-                  type="button"
-                  onClick={handleClear}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-[#1a1a20] transition-colors cursor-pointer"
-                  title="Clear search"
+                  type="submit"
+                  className="m-1.5 px-4 py-2 rounded-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <X className="w-4 h-4" />
+                  Search
                 </button>
-              )}
+              </div>
+            </form>
 
-              <button
-                type="submit"
-                className="px-4 py-2.5 rounded-xl bg-[#5e6ad2] hover:bg-[#6c78e6] active:bg-[#525db8] text-white font-semibold text-xs sm:text-sm transition-all cursor-pointer shadow-md shadow-[#5e6ad2]/25 shrink-0"
-              >
-                Search
-              </button>
+            {/* Interactive Category Filter Buttons */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Wallpaper genres">
+              {GENRE_FILTERS.map((cat) => {
+                const isActive = !searchQuery && selectedCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setLocalInput('');
+                      onSearchChange('');
+                      onSelectCategory(cat.id);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+                      isActive
+                        ? 'bg-[#4a2c18] text-[#f8efe0] border-[#4a2c18] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#d49a3a] font-semibold'
+                        : 'bg-[#efe1c6]/80 hover:bg-[#e4cfa7] text-[#3d2716] border-[#cfb68a] dark:bg-[#261b12] dark:hover:bg-[#332418] dark:text-[#d8c3a5] dark:border-[#3e2c1d]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </form>
-
-        {/* Dynamic Tag Pills Below Search Bar */}
-        <div className="pt-1 flex flex-wrap items-center justify-center gap-2 max-w-2xl mx-auto">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 flex items-center gap-1 mr-1">
-            <TrendingUp className="w-3 h-3 text-zinc-400" />
-            Popular:
-          </span>
-          {DYNAMIC_TAGS.map((tag) => {
-            const isActive =
-              (tag.queryValue && searchQuery.toLowerCase() === tag.queryValue.toLowerCase()) ||
-              (!searchQuery && selectedCategory === tag.categoryValue);
-
-            return (
-              <button
-                key={tag.id}
-                type="button"
-                onClick={() => handleTagClick(tag)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all duration-200 cursor-pointer border ${
-                  isActive
-                    ? 'bg-[#1f1f26] text-white border-[#5e6ad2] shadow-sm shadow-[#5e6ad2]/20 font-semibold'
-                    : 'bg-[#121212] hover:bg-[#18181b] text-zinc-400 hover:text-white border-[#1f1f1f] hover:border-[#2e2e38]'
-                }`}
-              >
-                {tag.label}
-              </button>
-            );
-          })}
         </div>
+
+        {/* Right Column: Cowboy Hat & Frontier Map Illustration Card */}
+        <button
+          type="button"
+          onClick={() => {
+            setLocalInput('');
+            onSearchChange('');
+            onSelectCategory('western');
+          }}
+          className="lg:col-span-5 group relative rounded-2xl overflow-hidden border border-[#c9b086] dark:border-[#38281a] bg-[#e6d4b5] dark:bg-[#1d150e] text-left cursor-pointer min-h-[220px] lg:min-h-full western-card"
+          title="Explore Wild West & Frontier 4K Wallpapers"
+        >
+          {!heroImgError ? (
+            <img
+              src="/src/assets/images/western_cowboy_hero_emblem_1796144799493.jpg"
+              alt="Vintage Western cowboy Stetson hat resting on an old frontier map beside a brass compass"
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImgError(true)}
+              className="w-full h-full object-cover lg:h-full transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center p-8 bg-gradient-to-br from-[#e7d4b1] to-[#cfaf7e] dark:from-[#261b12] dark:to-[#140e09] text-[#4a2c18] dark:text-[#d49a3a]">
+              <CowboyHatIcon className="w-20 h-14 mb-3" />
+              <span className="font-western-display font-bold text-lg">Western Frontier Collection</span>
+            </div>
+          )}
+
+          {/* Measured Bottom Scrim */}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1a0f08]/85 via-[#1a0f08]/20 to-transparent pointer-events-none" />
+
+          <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 flex items-end justify-between gap-3 text-[#f8efe0]">
+            <div>
+              <span className="text-xs font-western-mono text-[#e5be75] block">
+                Featured Dispatch
+              </span>
+              <span className="font-western-display text-lg font-bold leading-snug block">
+                Wild West &amp; Desert Horizons
+              </span>
+            </div>
+            <span className="px-3 py-1.5 rounded-lg bg-[#f8efe0]/15 backdrop-blur-sm border border-[#f8efe0]/30 text-xs font-semibold whitespace-nowrap shrink-0 group-hover:bg-[#8f341b] group-hover:border-[#8f341b] transition-colors">
+              Explore Collection
+            </span>
+          </div>
+        </button>
       </div>
     </section>
   );

@@ -44,6 +44,7 @@ const CATEGORY_SEARCH_MAPPING: Record<WallpaperCategory, string> = {
   city: 'cityscape architecture tokyo new york skyline night',
   amoled: 'amoled black 4k dark OLED minimalist background',
   cars: 'supercars sports car automotive luxury automotive 4k',
+  western: 'wild west desert canyon cowboy horse sunset frontier 4k',
 };
 
 // Transform a Pexels API photo object into the unified Wallpaper model
