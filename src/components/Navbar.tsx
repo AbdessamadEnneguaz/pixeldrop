@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Heart } from 'lucide-react';
 import { CowboyHatIcon } from './WesternMotifs';
 import { WallpaperCategory } from '../types';
@@ -24,6 +24,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectCategory,
   onOpenPrivacyModal,
 }) => {
+  const [logoFallback, setLogoFallback] = useState(false);
+
   // Keyboard shortcut '/' or 'Cmd+K' to focus hero search input
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -57,13 +59,25 @@ export const Navbar: React.FC<NavbarProps> = ({
       className="sticky top-0 z-40 w-full border-b border-[#c9b086]/80 dark:border-[#38281a] bg-[#f4ead5]/92 dark:bg-[#140e09]/92 backdrop-blur-md mobile-no-blur transition-colors duration-200 safe-top"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4 sm:gap-8">
-        {/* Zone 1: Single-line Brand Wordmark with Cowboy Hat Mark */}
+        {/* Zone 1: Official Framed Brand Emblem & Single-Line Wordmark */}
         <button
           type="button"
           onClick={() => handleNavCategory('all')}
           className="flex items-center gap-2.5 text-[#24160b] dark:text-[#f5ead6] hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
-          <CowboyHatIcon className="w-6 h-4 text-[#8f341b] dark:text-[#d49a3a] shrink-0" />
+          <span className="w-8 h-8 rounded-lg overflow-hidden border-2 border-[#8f341b]/70 dark:border-[#d49a3a]/80 bg-[#24160b] flex items-center justify-center shadow-xs shrink-0">
+            {!logoFallback ? (
+              <img
+                src="/src/assets/images/pixeldrop_brand_icon_1796327422864.jpg"
+                alt="PixelDrop official crest"
+                referrerPolicy="no-referrer"
+                onError={() => setLogoFallback(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <CowboyHatIcon className="w-5 h-3.5 text-[#d49a3a]" />
+            )}
+          </span>
           <span className="font-western-display font-bold text-xl tracking-tight whitespace-nowrap shrink-0">
             PixelDrop
           </span>
@@ -140,10 +154,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               setActiveTab(activeTab === 'favorites' ? 'wallpapers' : 'favorites');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+            className={`western-btn-frame px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 border-2 shadow-xs ${
               activeTab === 'favorites'
-                ? 'bg-[#8f341b] dark:bg-[#d49a3a] text-[#fffaf0] dark:text-[#140e09] border-transparent'
-                : 'bg-[#4a2c18] hover:bg-[#5e3920] dark:bg-[#d49a3a] dark:hover:bg-[#e2ac4d] text-[#f8efe0] dark:text-[#140e09] border-[#382010] dark:border-transparent'
+                ? 'bg-[#8f341b] dark:bg-[#d49a3a] text-[#fffaf0] dark:text-[#140e09] border-[#6e2410] dark:border-[#f3d8a8]'
+                : 'bg-[#4a2c18] hover:bg-[#5e3920] dark:bg-[#d49a3a] dark:hover:bg-[#e2ac4d] text-[#f8efe0] dark:text-[#140e09] border-[#24160b] dark:border-[#f3d8a8]/60'
             }`}
           >
             <Heart

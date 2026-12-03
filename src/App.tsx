@@ -50,6 +50,7 @@ export default function App() {
 
   // Modals state
   const [selectedWallpaper, setSelectedWallpaper] = useState<Wallpaper | null>(null);
+  const [modalPreviewMode, setModalPreviewMode] = useState<'raw' | 'phone' | 'desktop'>('raw');
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'terms' | 'dmca' | 'contact'>('terms');
   const [isNextjsModalOpen, setIsNextjsModalOpen] = useState(false);
@@ -378,7 +379,10 @@ export default function App() {
           favorites={favorites}
           isLoadingMore={isLoadingMore}
           hasMore={hasMore && activeTab === 'wallpapers'}
-          onSelect={(wp) => setSelectedWallpaper(wp)}
+          onSelect={(wp, mode = 'raw') => {
+            setModalPreviewMode(mode);
+            setSelectedWallpaper(wp);
+          }}
           onToggleFavorite={toggleFavorite}
           onResetSearch={() => {
             setSearchQuery('');
@@ -412,6 +416,7 @@ export default function App() {
       {/* 4K Wallpaper Modal */}
       <WallpaperModal
         wallpaper={selectedWallpaper}
+        initialPreviewMode={modalPreviewMode}
         isFavorite={selectedWallpaper ? favorites.includes(selectedWallpaper.id) : false}
         onClose={() => setSelectedWallpaper(null)}
         onToggleFavorite={toggleFavorite}

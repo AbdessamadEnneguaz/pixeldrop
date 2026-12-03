@@ -118,11 +118,9 @@ body {
   scrollbar-width: none;
 }
 
-/* Lightweight content-visibility containment for smooth 60fps scrolling */
+/* Keep lightweight layout/style containment without skipping offscreen image paints */
 .wallpaper-card-contain {
-  content-visibility: auto;
-  contain-intrinsic-size: 1px 280px;
-  contain: layout style paint;
+  contain: layout style;
 }
 
 @media (max-width: 768px) {
@@ -135,7 +133,7 @@ body {
   }
 }
 
-/* Lightweight Western Interactive Surface Transitions (compositor-only, <= 180ms) */
+/* Lightweight Western Interactive Surface & Framed Button Transitions (compositor-only, <= 180ms) */
 .western-card {
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease;
 }
@@ -144,9 +142,19 @@ body {
   transform: translateY(-2px);
 }
 
+.western-btn-frame {
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.western-btn-frame:active {
+  transform: scale(0.97);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .western-card,
-  .western-card:hover {
+  .western-card:hover,
+  .western-btn-frame,
+  .western-btn-frame:active {
     transition: none;
     transform: none;
   }

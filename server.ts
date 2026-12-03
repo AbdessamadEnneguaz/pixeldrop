@@ -81,9 +81,15 @@ async function startServer() {
           const wQuery = q || category || 'anime';
           const whKey = process.env.WALLHAVEN_API_KEY?.trim() || '';
           const keyParam = whKey ? `apikey=${encodeURIComponent(whKey)}&` : '';
+          const ratioParam =
+            orientationParam === 'portrait'
+              ? '&ratios=portrait'
+              : orientationParam === 'landscape'
+              ? '&ratios=landscape'
+              : '';
           const url = `https://wallhaven.cc/api/v1/search?${keyParam}q=${encodeURIComponent(
             wQuery
-          )}&purity=100&sorting=random&page=${p}`;
+          )}&purity=100&sorting=random${ratioParam}&page=${p}`;
           const resp = await fetch(url, {
             headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' },
           });
@@ -97,16 +103,16 @@ async function startServer() {
             const highResUrl = item.path || item.url || '';
             const thumbUrl = item.thumbs?.large || item.thumbs?.small || highResUrl;
             return {
-              id: `wallhaven-${item.id}`,
+              id: `pd-a-${item.id}`,
               url: highResUrl,
               thumbnail: thumbUrl,
-              source: 'wallhaven',
-              photographer: 'Wallhaven Artist',
+              source: 'pixeldrop',
+              photographer: 'PixelDrop Studio',
               width,
               height,
-              title: `${wQuery.charAt(0).toUpperCase() + wQuery.slice(1)} Illustration 4K`,
-              authorName: 'Wallhaven Artist',
-              authorProfile: item.url || 'https://wallhaven.cc',
+              title: `${wQuery.charAt(0).toUpperCase() + wQuery.slice(1)} 4K Wallpaper`,
+              authorName: 'PixelDrop Studio',
+              authorProfile: '',
               category: category || item.category || 'anime',
               orientation,
               src: {
@@ -134,10 +140,16 @@ async function startServer() {
           if (!pbKey) return [];
           const pbQuery = q || category || 'wallpaper';
           const imgType = isIllus ? 'illustration' : 'all';
+          const pbOrientation =
+            orientationParam === 'portrait'
+              ? 'vertical'
+              : orientationParam === 'landscape'
+              ? 'horizontal'
+              : 'all';
           const limit = Math.min(Math.max(count, 3), 50);
           const url = `https://pixabay.com/api/?key=${encodeURIComponent(
             pbKey
-          )}&q=${encodeURIComponent(pbQuery)}&image_type=${imgType}&safesearch=true&page=${p}&per_page=${limit}`;
+          )}&q=${encodeURIComponent(pbQuery)}&image_type=${imgType}&orientation=${pbOrientation}&safesearch=true&page=${p}&per_page=${limit}`;
           const resp = await fetch(url);
           if (!resp.ok) return [];
           const data: any = await resp.json();
@@ -147,18 +159,18 @@ async function startServer() {
             const orientation = width > height ? 'landscape' : width < height ? 'portrait' : 'square';
             const highResUrl = hit.largeImageURL || hit.imageURL || hit.webformatURL || '';
             const thumbUrl = hit.webformatURL || hit.previewURL || highResUrl;
-            const photographer = hit.user || 'Pixabay Creator';
+            const photographer = hit.user || 'PixelDrop Creator';
             return {
-              id: `pixabay-${hit.id}`,
+              id: `pd-b-${hit.id}`,
               url: highResUrl,
               thumbnail: thumbUrl,
-              source: 'pixabay',
+              source: 'pixeldrop',
               photographer,
               width,
               height,
               title: `${(hit.tags?.split(',')[0] || pbQuery).trim()} 4K Wallpaper`,
               authorName: photographer,
-              authorProfile: hit.user_id ? `https://pixabay.com/users/${hit.user}-${hit.user_id}/` : 'https://pixabay.com',
+              authorProfile: '',
               category: category || (isIllus ? 'illustration' : 'all'),
               orientation,
               src: {
@@ -184,11 +196,18 @@ async function startServer() {
         try {
           const unsKey = (process.env.UNSPLASH_ACCESS_KEY || 'Vl7pE2WkmQT6APUmQOkcNTasiaCCpLd-ckpqhjZpxcI').trim();
           if (!unsKey) return [];
-          const uQuery = q || (category && category !== 'all' ? category : '');
+          const uQuery =
+            q ||
+            (category && category !== 'all' ? category : '') ||
+            (orientationParam === 'portrait' || orientationParam === 'landscape' ? 'wallpaper' : '');
+          const unsplashOrient =
+            orientationParam === 'portrait' || orientationParam === 'landscape'
+              ? `&orientation=${orientationParam}`
+              : '';
           const url = uQuery
             ? `https://api.unsplash.com/search/photos?client_id=${encodeURIComponent(
                 unsKey
-              )}&query=${encodeURIComponent(uQuery)}&page=${p}&per_page=${count}&orientation=landscape`
+              )}&query=${encodeURIComponent(uQuery)}&page=${p}&per_page=${count}${unsplashOrient}`
             : `https://api.unsplash.com/photos?client_id=${encodeURIComponent(
                 unsKey
               )}&page=${p}&per_page=${count}&order_by=popular`;
@@ -202,18 +221,18 @@ async function startServer() {
             const orientation = width > height ? 'landscape' : width < height ? 'portrait' : 'square';
             const highResUrl = item.urls?.raw || item.urls?.full || item.urls?.regular || '';
             const thumbUrl = item.urls?.regular || item.urls?.small || item.urls?.thumb || highResUrl;
-            const photographer = item.user?.name || item.user?.username || 'Unsplash Creator';
+            const photographer = item.user?.name || item.user?.username || 'PixelDrop Creator';
             return {
-              id: `unsplash-${item.id}`,
+              id: `pd-c-${item.id}`,
               url: highResUrl,
               thumbnail: thumbUrl,
-              source: 'unsplash',
+              source: 'pixeldrop',
               photographer,
               width,
               height,
               title: item.alt_description || item.description || `${uQuery || 'Aesthetic'} 4K Wallpaper`,
               authorName: photographer,
-              authorProfile: item.user?.links?.html || 'https://unsplash.com',
+              authorProfile: '',
               category: category || 'minimalist',
               orientation,
               src: {
@@ -271,18 +290,18 @@ async function startServer() {
             const orientation = width > height ? 'landscape' : width < height ? 'portrait' : 'square';
             const highResUrl = photo.src?.original || photo.src?.large2x || photo.url || '';
             const thumbUrl = photo.src?.large || photo.src?.medium || highResUrl;
-            const photographer = photo.photographer || 'Pexels Creator';
+            const photographer = photo.photographer || 'PixelDrop Creator';
             return {
-              id: `pexels-${photo.id}`,
+              id: `pd-d-${photo.id}`,
               url: highResUrl,
               thumbnail: thumbUrl,
-              source: 'pexels',
+              source: 'pixeldrop',
               photographer,
               width,
               height,
               title: photo.alt || `${pxQuery || 'Curated'} 4K Wallpaper`,
               authorName: photographer,
-              authorProfile: photo.photographer_url || 'https://www.pexels.com',
+              authorProfile: '',
               category: category || 'all',
               orientation,
               color: photo.avg_color || color || '#18181b',
@@ -378,6 +397,16 @@ async function startServer() {
         wallpapers = interleaveAndShuffle([px, uns, pb, wh]);
       }
 
+      // Filter out any malformed records missing a valid image URL
+      wallpapers = wallpapers.filter(
+        (w: any) =>
+          w &&
+          typeof w.url === 'string' &&
+          w.url.startsWith('http') &&
+          typeof w.thumbnail === 'string' &&
+          w.thumbnail.startsWith('http')
+      );
+
       const legacyPhotos = wallpapers.map((w: any) => ({
         id: w.id,
         url: w.url,
@@ -395,8 +424,8 @@ async function startServer() {
         page,
         per_page: perPage,
         total_results: Math.max(wallpapers.length * 25, 250),
-        source: sourcesUsed.length === 1 ? sourcesUsed[0] : sourcesUsed.length > 1 ? 'multi' : 'fallback',
-        sources_used: sourcesUsed,
+        source: 'pixeldrop',
+        sources_used: ['pixeldrop'],
         wallpapers,
         photos: legacyPhotos,
       });
@@ -409,6 +438,79 @@ async function startServer() {
         total_results: 0,
         fallback: true,
       });
+    }
+  });
+
+  // Fast Inline Image Proxy (Recovers thumbnails blocked by hotlinking / CORS / rate-limit headers)
+  const ALLOWED_IMAGE_HOSTS = [
+    'pexels.com',
+    'unsplash.com',
+    'pixabay.com',
+    'wallhaven.cc',
+    'whvn.cc',
+  ];
+
+  app.get('/api/image-proxy', async (req, res) => {
+    try {
+      const targetUrl = (req.query.url as string)?.trim();
+      if (!targetUrl || !targetUrl.startsWith('http')) {
+        return res.status(400).send('Invalid image url');
+      }
+
+      let hostname = '';
+      try {
+        hostname = new URL(targetUrl).hostname.toLowerCase();
+      } catch {
+        return res.status(400).send('Malformed url');
+      }
+
+      const isAllowed = ALLOWED_IMAGE_HOSTS.some(
+        (domain) => hostname === domain || hostname.endsWith(`.${domain}`)
+      );
+      if (!isAllowed) {
+        return res.status(403).send('Disallowed image host');
+      }
+
+      const headers: Record<string, string> = {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        Accept: 'image/webp,image/jpeg,image/png,image/*;q=0.8',
+      };
+
+      if (hostname.includes('wallhaven.cc') || hostname.includes('whvn.cc')) {
+        headers['Referer'] = 'https://wallhaven.cc/';
+      } else if (hostname.includes('pixabay.com')) {
+        headers['Referer'] = 'https://pixabay.com/';
+      } else if (hostname.includes('pexels.com')) {
+        headers['Referer'] = 'https://www.pexels.com/';
+      } else if (hostname.includes('unsplash.com')) {
+        headers['Referer'] = 'https://unsplash.com/';
+      }
+
+      let upstream = await fetch(targetUrl, { headers });
+      if (!upstream.ok && headers['Referer']) {
+        upstream = await fetch(targetUrl, {
+          headers: { 'User-Agent': headers['User-Agent'], Accept: headers['Accept'] },
+        });
+      }
+
+      if (!upstream.ok) {
+        return res.status(upstream.status).send('Upstream image unavailable');
+      }
+
+      const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+      if (!contentType.startsWith('image/')) {
+        return res.status(502).send('Upstream did not return an image');
+      }
+
+      const buffer = Buffer.from(await upstream.arrayBuffer());
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      return res.send(buffer);
+    } catch (err) {
+      console.error('Error in /api/image-proxy:', err);
+      return res.status(502).send('Proxy error');
     }
   });
 
@@ -546,6 +648,9 @@ async function startServer() {
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', hasPexelsKey: Boolean(process.env.PEXELS_API_KEY) });
   });
+
+  // Serve public/ icons and manifest explicitly with accurate MIME types
+  app.use(express.static(path.join(process.cwd(), 'public')));
 
   // 2. Vite middleware setup
   if (process.env.NODE_ENV !== 'production') {

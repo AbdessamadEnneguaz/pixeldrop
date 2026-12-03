@@ -190,7 +190,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   <span>Photographer &amp; Creator Rights</span>
                 </h3>
                 <p>
-                  All photographs and artwork remain the intellectual property of their respective creators and partner archives (Pexels, Unsplash, Pixabay, Wallhaven). Creator credits and source links are displayed on every wallpaper card and detail modal.
+                  All photographs and artwork remain the intellectual property of their respective creators in the PixelDrop curated archive. Creator attribution is displayed on every wallpaper card and detail modal for personal use.
                 </p>
               </div>
             </div>

@@ -31,6 +31,7 @@ import { fetchAggregatedWallpapers } from '../services/multiApiAggregator';
 
 interface WallpaperModalProps {
   wallpaper: Wallpaper | null;
+  initialPreviewMode?: 'raw' | 'phone' | 'desktop';
   isFavorite: boolean;
   onClose: () => void;
   onToggleFavorite: (id: string, e: React.MouseEvent) => void;
@@ -69,14 +70,12 @@ function extractKeywords(wp: Wallpaper): string {
 
 export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   wallpaper,
+  initialPreviewMode = 'raw',
   isFavorite,
   onClose,
   onToggleFavorite,
   onTagClick,
-  onOpenPrivacyModal,
   onSelectWallpaper,
-  categoryWallpapers = [],
-  categoryName,
   onNextWallpaper,
   onPrevWallpaper,
 }) => {
@@ -87,9 +86,37 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [hasWebShare, setHasWebShare] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
-  const [modalImgSrc, setModalImgSrc] = useState<string | null>(
-    wallpaper?.fullUrl || wallpaper?.url || wallpaper?.imageUrl || null
-  );
+  const [previewMode, setPreviewMode] = useState<'raw' | 'phone' | 'desktop'>(initialPreviewMode);
+  const modalImgRef = useRef<HTMLImageElement | null>(null);
+
+  const modalCandidates = React.useMemo(() => {
+    if (!wallpaper) return [];
+    const raw = [
+      wallpaper.fullUrl,
+      wallpaper.url,
+      wallpaper.rawSrc?.large2x,
+      wallpaper.rawSrc?.large,
+      wallpaper.imageUrl,
+      wallpaper.thumbUrl,
+    ].filter((u): u is string => Boolean(u && typeof u === 'string' && u.startsWith('http')));
+    const deduped = Array.from(new Set(raw));
+    const proxyList = deduped
+      .slice(0, 2)
+      .map((u) => `/api/image-proxy?url=${encodeURIComponent(u)}`);
+    return [...deduped, ...proxyList];
+  }, [
+    wallpaper?.id,
+    wallpaper?.fullUrl,
+    wallpaper?.url,
+    wallpaper?.imageUrl,
+    wallpaper?.thumbUrl,
+    wallpaper?.rawSrc?.large2x,
+    wallpaper?.rawSrc?.large,
+  ]);
+
+  const [modalSrcIdx, setModalSrcIdx] = useState(0);
+  const modalImgSrc = modalCandidates[modalSrcIdx] || null;
+
   const [showResDropdown, setShowResDropdown] = useState(false);
   const [showDesktopModal, setShowDesktopModal] = useState(false);
   const [isSettingPhone, setIsSettingPhone] = useState(false);
@@ -99,6 +126,10 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   useEffect(() => {
     setHasWebShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   }, []);
+
+  useEffect(() => {
+    setPreviewMode(initialPreviewMode);
+  }, [initialPreviewMode, wallpaper?.id]);
 
   // Slideshow Mode State
   const [isSlideshowActive, setIsSlideshowActive] = useState(false);
@@ -215,9 +246,16 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
 
   useEffect(() => {
     setImageLoaded(false);
-    setModalImgSrc(wallpaper?.fullUrl || wallpaper?.url || wallpaper?.imageUrl || null);
+    setModalSrcIdx(0);
     setShowResDropdown(false);
   }, [wallpaper?.id, wallpaper?.fullUrl, wallpaper?.url, wallpaper?.imageUrl]);
+
+  useEffect(() => {
+    const img = modalImgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setImageLoaded(true);
+    }
+  }, [modalImgSrc, previewMode]);
 
   // Fetch related wallpapers
   useEffect(() => {
@@ -242,15 +280,17 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
               thumbUrl: w.thumbnail,
               imageUrl: w.thumbnail,
               title: w.title || `${keyword} 4K Wallpaper`,
-              authorName: w.authorName || 'Creator',
-              authorProfile: w.authorProfile || '',
-              authorLink: w.authorProfile || '',
+              authorName: /wallhaven|pexels|pixabay|unsplash/i.test(w.authorName || '')
+                ? 'PixelDrop Studio'
+                : w.authorName || 'PixelDrop Studio',
+              authorProfile: '',
+              authorLink: '',
               category: (wallpaper.category || w.category || 'all') as any,
               width: w.width || 1920,
               height: w.height || 1080,
               tags: [keyword, '4k', 'wallpaper'],
-              description: `Related 4K wallpaper for ${keyword}`,
-              source: w.source || 'pexels',
+              description: `Related 4K wallpaper for ${keyword} on PixelDrop`,
+              source: 'pexels',
               views: 1200,
               downloads: 400,
               likes: 90,
@@ -521,8 +561,12 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
 
   const handleDownloadWindowsWallpaperBat = () => {
     if (!wallpaper) return;
-    const imgUrl = wallpaper.fullUrl || wallpaper.url || wallpaper.imageUrl;
+    const rawMasterUrl = getOriginalHighResUrl(wallpaper, 'desktop') || wallpaper.fullUrl || wallpaper.url || wallpaper.imageUrl;
     const sanitizedTitle = (wallpaper.title || 'wallpaper').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30);
+    const originUrl = typeof window !== 'undefined' ? window.location.origin : '';
+    const pixelDropDownloadUrl = originUrl
+      ? `${originUrl}/api/download?url=${encodeURIComponent(rawMasterUrl)}&filename=${encodeURIComponent(`PixelDrop-${sanitizedTitle}.jpg`)}`
+      : rawMasterUrl;
 
     // Auto-setter Windows Batch script using PowerShell Win32 SystemParametersInfo
     const batContent = `@echo off
@@ -533,8 +577,8 @@ echo ========================================================
 echo   PixelDrop 4K Wallpaper Auto-Setter
 echo ========================================================
 echo.
-echo [1/2] Downloading uncompressed 4K wallpaper...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference = 'SilentlyContinue'; $dest = [System.IO.Path]::Combine($env:TEMP, 'pixeldrop_${sanitizedTitle}.jpg'); Invoke-WebRequest -Uri '${imgUrl}' -OutFile $dest; $code = @'
+echo [1/2] Downloading uncompressed 4K wallpaper from PixelDrop...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference = 'SilentlyContinue'; $dest = [System.IO.Path]::Combine($env:TEMP, 'pixeldrop_${sanitizedTitle}.jpg'); Invoke-WebRequest -Uri '${pixelDropDownloadUrl}' -OutFile $dest; $code = @'
 using System;
 using System.Runtime.InteropServices;
 public class WinWallpaper {
@@ -570,10 +614,13 @@ exit
     if (scrollContainer) scrollContainer.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const authorInitial = wallpaper.authorName ? wallpaper.authorName.charAt(0).toUpperCase() : 'P';
+  const safeAuthorName =
+    wallpaper.authorName && !/wallhaven|pexels|pixabay|unsplash/i.test(wallpaper.authorName)
+      ? wallpaper.authorName
+      : 'PixelDrop Studio';
+  const authorInitial = safeAuthorName.charAt(0).toUpperCase() || 'P';
   const categoryCapitalized = wallpaper.category.charAt(0).toUpperCase() + wallpaper.category.slice(1);
-  const isWallhaven = wallpaper.source === 'wallhaven';
-  const licenseName = isWallhaven ? 'Wallhaven SFW License' : 'Pexels Open License (Free to use)';
+  const licenseName = 'PixelDrop Free 4K License';
 
   return (
     <div
@@ -595,24 +642,18 @@ exit
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-[#c9b086]/80 dark:border-[#38281a] bg-[#f4ead5] dark:bg-[#140e09] select-none">
-          {/* Author info */}
+          {/* PixelDrop Creator Info (No External Archive Links) */}
           <div className="flex items-center gap-3 min-w-0 pr-2">
-            <div className="w-9 h-9 rounded-lg bg-[#e8d6b6] dark:bg-[#261b12] text-[#8f341b] dark:text-[#d49a3a] font-bold flex items-center justify-center text-sm shrink-0 border border-[#c9b086] dark:border-[#38281a]">
+            <div className="w-9 h-9 rounded-lg bg-[#e8d6b6] dark:bg-[#261b12] text-[#8f341b] dark:text-[#d49a3a] font-bold flex items-center justify-center text-sm shrink-0 border-2 border-[#c9b086] dark:border-[#3c2b1c]">
               {authorInitial}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <a
-                  href={wallpaper.authorLink || wallpaper.authorProfile || 'https://www.pexels.com'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-sm text-[#24160b] dark:text-[#f5ead6] hover:text-[#8f341b] dark:hover:text-[#d49a3a] flex items-center gap-1 truncate transition-colors"
-                >
-                  <span className="truncate">{wallpaper.authorName}</span>
-                  <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
-                </a>
+                <span className="font-semibold text-sm text-[#24160b] dark:text-[#f5ead6] truncate">
+                  {safeAuthorName}
+                </span>
                 <span className="hidden sm:inline text-[11px] font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
-                  · Free to use
+                  · PixelDrop 4K Archive
                 </span>
               </div>
               <p className="text-[11px] text-[#5e432c] dark:text-[#b59d7d] truncate">
@@ -623,15 +664,15 @@ exit
 
           {/* Right Header Actions */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Download HD Split Button */}
+            {/* Download HD Framed Split Button */}
             <div className="relative flex items-center">
-              <div className="inline-flex rounded-lg">
+              <div className="inline-flex rounded-lg border-2 border-[#6e2410] dark:border-[#f3d8a8]/60 shadow-sm overflow-hidden">
                 <button
                   id="btn-modal-free-download"
                   type="button"
                   onClick={() => handleDownload('original')}
                   disabled={downloadingRes !== null}
-                  className="px-3.5 sm:px-4 py-2 rounded-l-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  className="western-btn-frame px-3.5 sm:px-4 py-2 bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs sm:text-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   {downloadingRes ? (
                     <span className="animate-spin">◷</span>
@@ -643,7 +684,7 @@ exit
                 <button
                   type="button"
                   onClick={() => setShowResDropdown((prev) => !prev)}
-                  className="px-2.5 py-2 rounded-r-lg bg-[#772914] hover:bg-[#5e1f0e] dark:bg-[#b88228] dark:hover:bg-[#d49a3a] text-[#fffaf0] dark:text-[#140e09] border-l border-white/20 dark:border-black/20 transition-colors cursor-pointer"
+                  className="western-btn-frame px-2.5 py-2 bg-[#772914] hover:bg-[#5e1f0e] dark:bg-[#b88228] dark:hover:bg-[#d49a3a] text-[#fffaf0] dark:text-[#140e09] border-l border-white/25 dark:border-black/25 cursor-pointer"
                   title="Choose resolution"
                 >
                   <ChevronDown className="w-4 h-4" />
@@ -714,10 +755,10 @@ exit
             <button
               type="button"
               onClick={(e) => onToggleFavorite(wallpaper.id, e)}
-              className={`p-2 rounded-lg transition-colors cursor-pointer border ${
+              className={`western-btn-frame p-2 rounded-lg cursor-pointer border-2 ${
                 isFavorite
-                  ? 'bg-[#8f341b] text-[#fffaf0] border-[#8f341b]'
-                  : 'bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] border-[#c9b086] dark:border-[#38281a]'
+                  ? 'bg-[#8f341b] text-[#fffaf0] border-[#6e2410] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8]'
+                  : 'bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] border-[#c9b086] dark:border-[#493422]'
               }`}
               title={isFavorite ? 'Remove from saved' : 'Save wallpaper'}
               aria-label="Save wallpaper"
@@ -732,7 +773,7 @@ exit
                 type="button"
                 onClick={handleShare}
                 disabled={isSharing}
-                className="p-2 rounded-lg transition-colors cursor-pointer border bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] border-[#c9b086] dark:border-[#38281a]"
+                className="western-btn-frame p-2 rounded-lg cursor-pointer border-2 bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] border-[#c9b086] dark:border-[#493422]"
                 title={hasWebShare ? 'Share wallpaper' : 'Copy wallpaper link'}
                 aria-label="Share wallpaper"
               >
@@ -755,10 +796,10 @@ exit
             <button
               type="button"
               onClick={() => setIsSlideshowActive((prev) => !prev)}
-              className={`p-2 rounded-lg transition-colors cursor-pointer hidden sm:block border ${
+              className={`western-btn-frame p-2 rounded-lg cursor-pointer hidden sm:block border-2 ${
                 isSlideshowActive
-                  ? 'bg-[#8f341b] text-[#fffaf0] border-[#8f341b] dark:bg-[#d49a3a] dark:text-[#140e09]'
-                  : 'bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] border-[#c9b086] dark:border-[#38281a]'
+                  ? 'bg-[#8f341b] text-[#fffaf0] border-[#6e2410] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8]'
+                  : 'bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#5e432c] dark:text-[#b59d7d] border-[#c9b086] dark:border-[#493422]'
               }`}
               title={isSlideshowActive ? 'Pause slideshow' : 'Start slideshow'}
               aria-label="Toggle slideshow"
@@ -770,7 +811,7 @@ exit
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-lg text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6] hover:bg-[#e8d6b6] dark:hover:bg-[#261b12] transition-colors cursor-pointer"
+              className="western-btn-frame p-2 rounded-lg border-2 border-[#c9b086] dark:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6] hover:bg-[#e8d6b6] dark:hover:bg-[#261b12] cursor-pointer"
               aria-label="Close"
             >
               <X className="w-4 h-4" />
@@ -780,9 +821,58 @@ exit
 
         {/* Scrollable Stage & Details */}
         <div id="wallpaper-modal-scroll" className="overflow-y-auto p-4 sm:p-6 space-y-6 flex-1 custom-scrollbar">
+          {/* Interactive Preview Mode Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#e8d6b6] dark:bg-[#140e09] border-2 border-[#c9b086] dark:border-[#3c2b1c]"
+              role="group"
+              aria-label="Preview frame mode"
+            >
+              <button
+                type="button"
+                onClick={() => setPreviewMode('raw')}
+                className={`western-btn-frame px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                  previewMode === 'raw'
+                    ? 'bg-[#4a2c18] text-[#f8efe0] dark:bg-[#d49a3a] dark:text-[#140e09]'
+                    : 'text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
+                }`}
+              >
+                Full View
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewMode('phone')}
+                className={`western-btn-frame px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  previewMode === 'phone'
+                    ? 'bg-[#4a2c18] text-[#f8efe0] dark:bg-[#d49a3a] dark:text-[#140e09]'
+                    : 'text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>Phone Screen</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewMode('desktop')}
+                className={`western-btn-frame px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  previewMode === 'desktop'
+                    ? 'bg-[#4a2c18] text-[#f8efe0] dark:bg-[#d49a3a] dark:text-[#140e09]'
+                    : 'text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
+                }`}
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                <span>Desktop Screen</span>
+              </button>
+            </div>
+
+            <span className="text-[11px] font-western-mono text-[#5e432c] dark:text-[#b59d7d] hidden sm:inline">
+              Use ← / → arrows or swipe to browse
+            </span>
+          </div>
+
           {/* Wallpaper Image Stage */}
           <div
-            className="w-full flex items-center justify-center bg-[#e8d6b6] dark:bg-[#110b07] border border-[#c9b086] dark:border-[#38281a] rounded-xl p-2 sm:p-4 relative overflow-hidden min-h-[280px] select-none"
+            className="w-full flex items-center justify-center bg-[#e8d6b6] dark:bg-[#110b07] border-2 border-[#c9b086] dark:border-[#3c2b1c] rounded-xl p-3 sm:p-5 relative overflow-hidden min-h-[300px] select-none"
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
           >
@@ -802,7 +892,7 @@ exit
                   e.stopPropagation();
                   onPrevWallpaper();
                 }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-lg bg-[#140e09]/60 hover:bg-[#8f341b] text-[#f8efe0] transition-colors cursor-pointer"
+                className="western-btn-frame absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-lg bg-[#140e09]/75 hover:bg-[#8f341b] text-[#f8efe0] border-2 border-[#f8efe0]/35 cursor-pointer shadow-lg"
                 title="Previous (Left arrow)"
                 aria-label="Previous wallpaper"
               >
@@ -817,7 +907,7 @@ exit
                   e.stopPropagation();
                   onNextWallpaper();
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-lg bg-[#140e09]/60 hover:bg-[#8f341b] text-[#f8efe0] transition-colors cursor-pointer"
+                className="western-btn-frame absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-lg bg-[#140e09]/75 hover:bg-[#8f341b] text-[#f8efe0] border-2 border-[#f8efe0]/35 cursor-pointer shadow-lg"
                 title="Next (Right arrow)"
                 aria-label="Next wallpaper"
               >
@@ -835,20 +925,93 @@ exit
               </div>
             )}
 
-            {(modalImgSrc || wallpaper.fullUrl || wallpaper.url || wallpaper.imageUrl) && (
+            {!imageLoaded && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 pointer-events-none">
+                <CompassRoseIcon className="w-8 h-8 text-[#8f341b]/60 dark:text-[#d49a3a]/60 animate-spin" />
+                <span className="text-xs font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
+                  Loading high-resolution preview...
+                </span>
+              </div>
+            )}
+
+            {modalImgSrc && previewMode === 'raw' && (
               <img
-                src={modalImgSrc || wallpaper.fullUrl || wallpaper.url || wallpaper.imageUrl || undefined}
+                ref={modalImgRef}
+                src={modalImgSrc}
                 alt={wallpaper.title}
                 referrerPolicy="no-referrer"
-                onLoad={() => setImageLoaded(true)}
+                onLoad={(e) => {
+                  if (e.currentTarget.naturalWidth > 0) setImageLoaded(true);
+                  else if (modalSrcIdx + 1 < modalCandidates.length) setModalSrcIdx((i) => i + 1);
+                }}
                 onError={() => {
-                  const fallback = wallpaper.imageUrl || wallpaper.thumbUrl || wallpaper.url || null;
-                  if (fallback && fallback !== modalImgSrc) setModalImgSrc(fallback);
+                  if (modalSrcIdx + 1 < modalCandidates.length) {
+                    setModalSrcIdx((i) => i + 1);
+                  } else {
+                    setImageLoaded(true);
+                  }
                 }}
                 className={`max-h-[58vh] w-auto max-w-full rounded-lg object-contain shadow-md relative z-10 transition-opacity duration-200 ${
                   imageLoaded ? 'opacity-100' : 'opacity-0'
                 }`}
               />
+            )}
+
+            {modalImgSrc && previewMode === 'phone' && (
+              <div className="relative z-10 w-[230px] sm:w-[250px] aspect-[9/19] rounded-[34px] border-[6px] border-[#24160b] dark:border-[#3c2b1c] bg-[#110b07] shadow-2xl overflow-hidden flex flex-col">
+                <img
+                  ref={modalImgRef}
+                  src={modalImgSrc}
+                  alt={`${wallpaper.title} phone lockscreen preview`}
+                  referrerPolicy="no-referrer"
+                  onLoad={(e) => {
+                    if (e.currentTarget.naturalWidth > 0) setImageLoaded(true);
+                  }}
+                  onError={() => {
+                    if (modalSrcIdx + 1 < modalCandidates.length) setModalSrcIdx((i) => i + 1);
+                  }}
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+                <div className="relative z-10 flex flex-col items-center pt-5 text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] pointer-events-none">
+                  <div className="w-16 h-3.5 rounded-full bg-black/80 mb-4" />
+                  <span className="text-[11px] font-medium tracking-wide opacity-90">
+                    {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+                  </span>
+                  <span className="text-4xl font-bold tracking-tight tabular-nums leading-tight">
+                    {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}
+                  </span>
+                </div>
+                <div className="mt-auto mb-2.5 mx-auto w-20 h-1 rounded-full bg-white/80 relative z-10" />
+              </div>
+            )}
+
+            {modalImgSrc && previewMode === 'desktop' && (
+              <div className="relative z-10 w-full max-w-2xl flex flex-col items-center">
+                <div className="w-full aspect-video rounded-xl border-[6px] border-[#24160b] dark:border-[#3c2b1c] bg-[#110b07] shadow-2xl overflow-hidden relative">
+                  <img
+                    ref={modalImgRef}
+                    src={modalImgSrc}
+                    alt={`${wallpaper.title} desktop screen preview`}
+                    referrerPolicy="no-referrer"
+                    onLoad={(e) => {
+                      if (e.currentTarget.naturalWidth > 0) setImageLoaded(true);
+                    }}
+                    onError={() => {
+                      if (modalSrcIdx + 1 < modalCandidates.length) setModalSrcIdx((i) => i + 1);
+                    }}
+                    className="w-full h-full object-cover"
+                  />
+                  {/* Subtle desktop dock preview bar */}
+                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 h-5 px-4 rounded-lg bg-[#140e09]/65 backdrop-blur-sm border border-white/20 flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#f3d8a8]/80" />
+                    <span className="w-2.5 h-2.5 rounded-sm bg-white/75" />
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#d49a3a]/85" />
+                    <span className="w-2.5 h-2.5 rounded-sm bg-white/75" />
+                  </div>
+                </div>
+                <div className="w-20 h-3 bg-[#3d2716] dark:bg-[#2a1e14] rounded-b-sm" />
+                <div className="w-36 h-1.5 bg-[#24160b] dark:bg-[#3c2b1c] rounded-full" />
+              </div>
             )}
           </div>
 
@@ -1063,7 +1226,7 @@ exit
                     key={relWp.id}
                     type="button"
                     onClick={() => handleSelectRelated(relWp)}
-                    className="group relative aspect-video rounded-xl overflow-hidden bg-[#e8d6b6] dark:bg-[#241a11] border border-[#c9b086] dark:border-[#38281a] hover:border-[#8f341b] dark:hover:border-[#d49a3a] transition-colors cursor-pointer text-left"
+                    className="group relative aspect-video rounded-xl overflow-hidden bg-[#e8d6b6] dark:bg-[#241a11] border-2 border-[#c9b086] dark:border-[#3c2b1c] hover:border-[#8f341b] dark:hover:border-[#d49a3a] transition-colors cursor-pointer text-left"
                   >
                     {relSrc && (
                       <img
@@ -1071,6 +1234,13 @@ exit
                         alt={relWp.title}
                         loading="lazy"
                         referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.dataset.proxied && relSrc.startsWith('http')) {
+                            img.dataset.proxied = '1';
+                            img.src = `/api/image-proxy?url=${encodeURIComponent(relSrc)}`;
+                          }
+                        }}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     )}
@@ -1092,23 +1262,25 @@ exit
           {/* Interactive Tags & License */}
           <div className="p-4 rounded-xl bg-[#f4ead5] dark:bg-[#140e09] border border-[#c9b086] dark:border-[#38281a] space-y-3">
             <div className="flex flex-wrap gap-1.5">
-              {wallpaper.tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => {
-                    onTagClick(tag);
-                    onClose();
-                  }}
-                  className="px-2.5 py-1 rounded-lg text-xs bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#3d2716] dark:text-[#d8c3a5] border border-[#c9b086] dark:border-[#38281a] transition-colors cursor-pointer"
-                >
-                  {tag}
-                </button>
-              ))}
+              {wallpaper.tags
+                .filter((tag) => !/wallhaven|pexels|pixabay|unsplash/i.test(tag))
+                .map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      onTagClick(tag);
+                      onClose();
+                    }}
+                    className="western-btn-frame px-2.5 py-1 rounded-lg text-xs bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#3d2716] dark:text-[#d8c3a5] border border-[#c9b086] dark:border-[#38281a] cursor-pointer"
+                  >
+                    {tag}
+                  </button>
+                ))}
             </div>
 
             <p className="text-xs text-[#5e432c] dark:text-[#b59d7d] leading-relaxed font-western-mono">
-              {wallpaper.title} · by {wallpaper.authorName} · {licenseName}
+              {wallpaper.title} · by {safeAuthorName} · {licenseName}
             </p>
           </div>
         </div>

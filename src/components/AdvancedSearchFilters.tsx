@@ -90,10 +90,10 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
           <button
             type="button"
             onClick={() => setIsOpen(!isOpen)}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${
+            className={`western-btn-frame flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-medium cursor-pointer border-2 whitespace-nowrap shrink-0 shadow-xs ${
               isOpen || hasActiveFilters
-                ? 'bg-[#4a2c18] text-[#f8efe0] border-[#4a2c18] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#d49a3a] font-semibold'
-                : 'bg-[#f8efe0] hover:bg-[#eddcc0] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] text-[#3d2716] dark:text-[#d8c3a5] border-[#c9b086] dark:border-[#38281a]'
+                ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold'
+                : 'bg-[#f8efe0] hover:bg-[#eddcc0] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] text-[#3d2716] dark:text-[#d8c3a5] border-[#c9b086] hover:border-[#8f341b] dark:border-[#3c2b1c] dark:hover:border-[#d49a3a]'
             }`}
             aria-expanded={isOpen}
           >
@@ -161,10 +161,10 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
                     key={res.id}
                     type="button"
                     onClick={() => onChangeResolution(res.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer border whitespace-nowrap ${
+                    className={`western-btn-frame px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer border-2 whitespace-nowrap ${
                       isSelected
-                        ? 'bg-[#8f341b] text-[#fffaf0] border-[#8f341b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#d49a3a] font-semibold'
-                        : 'bg-[#efe1c6]/80 hover:bg-[#e5d1ac] text-[#3d2716] border-[#cfb68a] dark:bg-[#261b12] dark:hover:bg-[#332418] dark:text-[#d8c3a5] dark:border-[#3e2c1d]'
+                        ? 'bg-[#8f341b] text-[#fffaf0] border-[#6e2410] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold'
+                        : 'bg-[#efe1c6]/80 hover:bg-[#e5d1ac] text-[#3d2716] border-[#cfb68a] hover:border-[#8f341b] dark:bg-[#261b12] dark:hover:bg-[#332418] dark:text-[#d8c3a5] dark:border-[#493422] dark:hover:border-[#d49a3a]'
                     }`}
                   >
                     {res.label}

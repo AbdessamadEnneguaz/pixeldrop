@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { WallpaperCard } from './WallpaperCard';
 import { Wallpaper } from '../types';
-import { Loader2, ArrowDown } from 'lucide-react';
+import { Loader2, ArrowDown, ArrowUp } from 'lucide-react';
 import { CowboyHatIcon } from './WesternMotifs';
 
 interface MasonryGridProps {
@@ -9,11 +9,18 @@ interface MasonryGridProps {
   favorites: string[];
   isLoadingMore: boolean;
   hasMore: boolean;
-  onSelect: (wallpaper: Wallpaper) => void;
+  onSelect: (wallpaper: Wallpaper, initialPreviewMode?: 'raw' | 'phone' | 'desktop') => void;
   onToggleFavorite: (id: string, e: React.MouseEvent) => void;
   onResetSearch: () => void;
   onOpenPrivacyModal?: () => void;
   onLoadMore: () => void;
+}
+
+interface PlacementCache {
+  columnCount: number;
+  ids: string[];
+  colAssignments: number[];
+  colHeights: number[];
 }
 
 export const MasonryGrid: React.FC<MasonryGridProps> = ({
@@ -28,6 +35,14 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
 }) => {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const loadingLockRef = useRef(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  const placementCacheRef = useRef<PlacementCache>({
+    columnCount: 4,
+    ids: [],
+    colAssignments: [],
+    colHeights: [0, 0, 0, 0],
+  });
 
   // Responsive column count (2 columns on standard mobile, 3 on tablet, 4 on desktop)
   const [columnCount, setColumnCount] = useState<number>(() => {
@@ -55,12 +70,69 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Stable Append-Only Column Buckets (Zero jump, existing cards stay pinned)
+  // Prefix-Stable Shortest-Column Greedy Masonry:
+  // Keeps all already-displayed top items pinned in place while balancing column heights
+  // on newly appended items so columns never finish unevenly or leave empty bottom gaps.
   const columns = useMemo(() => {
-    const cols: Wallpaper[][] = Array.from({ length: columnCount }, () => []);
-    for (let i = 0; i < wallpapers.length; i++) {
-      cols[i % columnCount].push(wallpapers[i]);
+    const cols: { wallpaper: Wallpaper; globalIndex: number }[][] = Array.from(
+      { length: columnCount },
+      () => []
+    );
+
+    const cache = placementCacheRef.current;
+    let isPrefixAppend =
+      cache.columnCount === columnCount && wallpapers.length >= cache.ids.length;
+
+    if (isPrefixAppend) {
+      for (let i = 0; i < cache.ids.length; i++) {
+        if (wallpapers[i]?.id !== cache.ids[i]) {
+          isPrefixAppend = false;
+          break;
+        }
+      }
     }
+
+    const startIndex = isPrefixAppend ? cache.ids.length : 0;
+    const colHeights = isPrefixAppend
+      ? [...cache.colHeights]
+      : new Array<number>(columnCount).fill(0);
+    const colAssignments = isPrefixAppend ? [...cache.colAssignments] : [];
+    const nextIds = isPrefixAppend ? [...cache.ids] : [];
+
+    // Reconstruct already-pinned items first
+    for (let i = 0; i < startIndex; i++) {
+      const colIdx = colAssignments[i] ?? (i % columnCount);
+      cols[colIdx].push({ wallpaper: wallpapers[i], globalIndex: i });
+    }
+
+    // Place newly appended (or full reset) items into the shortest column
+    for (let i = startIndex; i < wallpapers.length; i++) {
+      const wp = wallpapers[i];
+      let shortestCol = 0;
+      for (let c = 1; c < columnCount; c++) {
+        if (colHeights[c] < colHeights[shortestCol]) {
+          shortestCol = c;
+        }
+      }
+
+      const ratio =
+        wp.width && wp.height
+          ? Math.min(2.2, Math.max(0.45, wp.height / wp.width))
+          : 0.75;
+
+      cols[shortestCol].push({ wallpaper: wp, globalIndex: i });
+      colHeights[shortestCol] += ratio + 0.06;
+      colAssignments.push(shortestCol);
+      nextIds.push(wp.id);
+    }
+
+    placementCacheRef.current = {
+      columnCount,
+      ids: nextIds,
+      colAssignments,
+      colHeights,
+    };
+
     return cols;
   }, [wallpapers, columnCount]);
 
@@ -75,33 +147,59 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
     }
   }, [hasMore, onLoadMore]);
 
+  // Dual Infinite Scroll: IntersectionObserver + Window Scroll Fallback + Back-to-Top toggle
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel || !hasMore) return;
+    if (!sentinel) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && !loadingLockRef.current) {
+    let observer: IntersectionObserver | null = null;
+    if (hasMore) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0].isIntersecting && !loadingLockRef.current) {
+            triggerLoadMore();
+          }
+        },
+        {
+          root: null,
+          rootMargin: '500px 0px',
+          threshold: 0,
+        }
+      );
+      observer.observe(sentinel);
+    }
+
+    const handleScrollCheck = () => {
+      setShowBackToTop(window.scrollY > 520);
+      if (hasMore && !loadingLockRef.current && sentinelRef.current) {
+        const rect = sentinelRef.current.getBoundingClientRect();
+        if (rect.top <= window.innerHeight + 480) {
           triggerLoadMore();
         }
-      },
-      {
-        root: null,
-        rootMargin: '350px 0px',
-        threshold: 0,
       }
-    );
+    };
 
-    observer.observe(sentinel);
+    window.addEventListener('scroll', handleScrollCheck, { passive: true });
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
+      window.removeEventListener('scroll', handleScrollCheck);
     };
   }, [hasMore, triggerLoadMore]);
 
+  // Re-check sentinel visibility right after a batch finishes loading (prevents stalled tall screens)
+  useEffect(() => {
+    if (!isLoadingMore && hasMore && sentinelRef.current) {
+      const rect = sentinelRef.current.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + 400 && !loadingLockRef.current) {
+        triggerLoadMore();
+      }
+    }
+  }, [isLoadingMore, hasMore, wallpapers.length, triggerLoadMore]);
+
   if (wallpapers.length === 0 && !isLoadingMore) {
     return (
-      <div className="w-full py-16 px-4 text-center rounded-2xl border border-[#c9b086] dark:border-[#38281a] bg-[#f8efe0]/95 dark:bg-[#1d150e]/95 flex flex-col items-center justify-center space-y-4">
-        <div className="w-14 h-14 rounded-xl bg-[#e8d6b6] dark:bg-[#2a1e14] border border-[#c9b086] dark:border-[#38281a] flex items-center justify-center text-[#8f341b] dark:text-[#d49a3a]">
+      <div className="w-full py-16 px-4 text-center rounded-2xl border-2 border-[#c9b086] dark:border-[#3c2b1c] bg-[#f8efe0]/95 dark:bg-[#1d150e]/95 flex flex-col items-center justify-center space-y-4">
+        <div className="w-14 h-14 rounded-xl bg-[#e8d6b6] dark:bg-[#2a1e14] border-2 border-[#c9b086] dark:border-[#3c2b1c] flex items-center justify-center text-[#8f341b] dark:text-[#d49a3a]">
           <CowboyHatIcon className="w-9 h-6" />
         </div>
         <h3 className="font-western-display text-lg font-bold text-[#24160b] dark:text-[#f5ead6]">
@@ -113,7 +211,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
         <button
           type="button"
           onClick={onResetSearch}
-          className="px-5 py-2.5 rounded-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] text-xs font-semibold transition-colors cursor-pointer"
+          className="western-btn-frame px-5 py-2.5 rounded-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] border-2 border-[#6e2410] dark:border-[#f3d8a8]/60 text-xs font-semibold cursor-pointer shadow-sm"
         >
           Reset Filters
         </button>
@@ -122,14 +220,15 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
   }
 
   return (
-    <div className="space-y-6 w-full">
+    <div className="space-y-6 w-full relative">
       <div className="flex flex-row gap-4 w-full items-start">
-        {columns.map((colWallpapers, colIndex) => (
+        {columns.map((colItems, colIndex) => (
           <div key={colIndex} className="flex-1 flex flex-col gap-4 min-w-0">
-            {colWallpapers.map((wallpaper) => (
+            {colItems.map(({ wallpaper, globalIndex }) => (
               <WallpaperCard
                 key={wallpaper.id}
                 wallpaper={wallpaper}
+                priority={globalIndex < 8}
                 isFavorite={favorites.includes(wallpaper.id)}
                 onSelect={onSelect}
                 onToggleFavorite={onToggleFavorite}
@@ -146,7 +245,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
         className="w-full py-8 flex flex-col items-center justify-center gap-3 min-h-[84px]"
       >
         {isLoadingMore ? (
-          <div className="flex items-center gap-2.5 text-xs font-medium text-[#24160b] dark:text-[#f5ead6] bg-[#f8efe0] dark:bg-[#1d150e] px-5 py-2.5 rounded-xl border border-[#c9b086] dark:border-[#38281a]">
+          <div className="flex items-center gap-2.5 text-xs font-medium text-[#24160b] dark:text-[#f5ead6] bg-[#f8efe0] dark:bg-[#1d150e] px-5 py-2.5 rounded-xl border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-sm">
             <Loader2 className="w-4 h-4 animate-spin text-[#8f341b] dark:text-[#d49a3a]" />
             <span>Loading more 4K wallpapers...</span>
           </div>
@@ -154,7 +253,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
           <button
             type="button"
             onClick={triggerLoadMore}
-            className="group flex items-center gap-2 text-xs font-semibold text-[#24160b] dark:text-[#f5ead6] bg-[#f8efe0] hover:bg-[#eddcc0] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] px-6 py-2.5 rounded-xl border border-[#c9b086] dark:border-[#38281a] transition-colors cursor-pointer active:scale-95"
+            className="western-btn-frame group flex items-center gap-2 text-xs font-semibold text-[#24160b] dark:text-[#f5ead6] bg-[#f8efe0] hover:bg-[#eddcc0] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] px-6 py-2.5 rounded-xl border-2 border-[#c9b086] hover:border-[#8f341b] dark:border-[#3c2b1c] dark:hover:border-[#d49a3a] cursor-pointer shadow-sm whitespace-nowrap"
           >
             <span>Load more wallpapers</span>
             <ArrowDown className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a] group-hover:translate-y-0.5 transition-transform" />
@@ -165,6 +264,20 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
           </div>
         )}
       </div>
+
+      {/* Tactile Framed Back-to-Top Floating Action */}
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Scroll back to top"
+          title="Back to top"
+          className="western-btn-frame fixed bottom-5 right-5 z-30 px-3.5 py-2.5 rounded-xl bg-[#f8efe0]/95 hover:bg-[#fffaf0] dark:bg-[#1d150e]/95 dark:hover:bg-[#2a1e14] text-[#24160b] dark:text-[#f5ead6] border-2 border-[#8f341b] dark:border-[#d49a3a] shadow-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+        >
+          <ArrowUp className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
+          <span>Top</span>
+        </button>
+      )}
     </div>
   );
 };

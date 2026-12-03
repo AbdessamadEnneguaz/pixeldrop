@@ -90,12 +90,12 @@ export function normalizePexels(
   const cleanTitle =
     rawTitle && rawTitle.length > 3
       ? rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1)
-      : `Pexels 4K ${category !== 'all' ? category.toUpperCase() : 'Studio'} #${photo.id}`;
+      : `PixelDrop 4K ${category !== 'all' ? category.toUpperCase() : 'Studio'} #${photo.id}`;
 
   const tagsSet = new Set<string>();
   if (category !== 'all') tagsSet.add(category);
   tagsSet.add('4K');
-  tagsSet.add('Pexels');
+  tagsSet.add('PixelDrop');
   tagsSet.add(isLandscape ? 'Desktop' : 'Mobile');
 
   cleanTitle
@@ -108,11 +108,11 @@ export function normalizePexels(
   const imageUrl = photo.src.large2x || photo.src.large || photo.src.original;
 
   return {
-    id: `pexels-${photo.id}`,
+    id: `pd-d-${photo.id}`,
     url: photo.src.original || imageUrl,
     imageUrl,
-    authorName: photo.photographer || 'Pexels Contributor',
-    authorProfile: photo.photographer_url || `https://www.pexels.com/@${photo.photographer_id}`,
+    authorName: photo.photographer || 'PixelDrop Creator',
+    authorProfile: '',
     width: photo.width || 1920,
     height: photo.height || 1080,
     source: 'pexels',
@@ -122,10 +122,10 @@ export function normalizePexels(
     category,
     fullUrl: photo.src.original || imageUrl,
     thumbUrl: photo.src.medium || photo.src.small || photo.src.large || imageUrl,
-    authorLink: photo.photographer_url,
+    authorLink: '',
     photographerId: photo.photographer_id,
     tags: Array.from(tagsSet),
-    description: `${cleanTitle} captured by ${photo.photographer}. Distributed via Pexels Free License.`,
+    description: `${cleanTitle} by ${photo.photographer || 'PixelDrop Creator'}. Distributed via PixelDrop Free License.`,
     views: 1200 + ((photo.id * 17) % 18000),
     downloads: 350 + ((photo.id * 7) % 6500),
     likes: 80 + ((photo.id * 3) % 2400),
@@ -158,7 +158,7 @@ export function normalizePixabay(
 
   const tagsSet = new Set<string>();
   if (category !== 'all') tagsSet.add(category);
-  tagsSet.add('Pixabay');
+  tagsSet.add('PixelDrop');
   tagsSet.add('UltraHD');
   tagsSet.add(isLandscape ? 'Desktop' : 'Mobile');
   tagList.slice(0, 5).forEach((t) => tagsSet.add(t.toLowerCase()));
@@ -168,11 +168,11 @@ export function normalizePixabay(
   const originalUrl = hit.largeImageURL || hit.imageURL || hit.fullHDURL || imageUrl;
 
   return {
-    id: `pixabay-${hit.id}`,
+    id: `pd-b-${hit.id}`,
     url: originalUrl,
     imageUrl,
-    authorName: hit.user || 'Pixabay Creator',
-    authorProfile: hit.pageURL || `https://pixabay.com/users/${hit.user}-${hit.user_id}/`,
+    authorName: hit.user || 'PixelDrop Creator',
+    authorProfile: '',
     width: hit.imageWidth || 1920,
     height: hit.imageHeight || 1080,
     source: 'pixabay',
@@ -182,10 +182,10 @@ export function normalizePixabay(
     category,
     fullUrl: originalUrl,
     thumbUrl: hit.webformatURL || imageUrl,
-    authorLink: hit.pageURL || `https://pixabay.com/users/${hit.user}-${hit.user_id}/`,
+    authorLink: '',
     photographerId: hit.user_id,
     tags: Array.from(tagsSet),
-    description: `${cleanTitle}. Sourced royalty-free via Pixabay Content License.`,
+    description: `${cleanTitle}. Curated by PixelDrop in 4K Ultra HD.`,
     views: hit.views || 2400,
     downloads: hit.downloads || 950,
     likes: hit.likes || 120,
@@ -284,16 +284,18 @@ export async function fetchFromPexels(
           fullUrl: w.url,
           thumbUrl: w.thumbnail,
           imageUrl: w.thumbnail,
-          title: w.title || `${w.source === 'wallhaven' ? 'Wallhaven' : 'Pexels'} 4K Wallpaper`,
-          authorName: w.authorName || (w.source === 'wallhaven' ? 'Wallhaven Artist' : 'Pexels Creator'),
-          authorProfile: w.authorProfile || '',
-          authorLink: w.authorProfile || '',
+          title: w.title || 'PixelDrop 4K Wallpaper',
+          authorName: w.authorName || 'PixelDrop Studio',
+          authorProfile: '',
+          authorLink: '',
           category: (category || w.category || 'all') as WallpaperCategory,
           width: w.width || 1920,
           height: w.height || 1080,
-          tags: [w.category || category, w.source, '4k', 'wallpaper'],
-          description: `4K Ultra HD wallpaper from ${w.source}`,
-          source: w.source,
+          tags: [w.category || category || 'wallpaper', '4k', 'wallpaper', 'pixeldrop'].filter(
+            (t, idx, arr) => t && arr.indexOf(t) === idx
+          ),
+          description: '4K Ultra HD wallpaper curated by PixelDrop',
+          source: w.source || 'pexels',
           views: 1200 + Math.floor(Math.random() * 800),
           downloads: 450 + Math.floor(Math.random() * 300),
           likes: 89 + Math.floor(Math.random() * 150),

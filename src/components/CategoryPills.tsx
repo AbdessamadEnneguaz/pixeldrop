@@ -35,14 +35,14 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
 
       {/* Right side: Orientation Segmented Controls + Parchment/Night Mode Switch */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1 bg-[#e8d6b6] dark:bg-[#1d150e] p-1 rounded-xl border border-[#c9b086] dark:border-[#38281a]">
+        <div className="flex items-center gap-1.5 bg-[#e8d6b6] dark:bg-[#1d150e] p-1 rounded-xl border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-xs">
           <button
             type="button"
             onClick={() => onChangeOrientation('all')}
-            className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
               orientation === 'all'
-                ? 'bg-[#4a2c18] text-[#f8efe0] dark:bg-[#d49a3a] dark:text-[#140e09] font-semibold'
-                : 'text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
+                ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
+                : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
             }`}
             title="All aspect ratios"
           >
@@ -53,10 +53,10 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
           <button
             type="button"
             onClick={() => onChangeOrientation('landscape')}
-            className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
               orientation === 'landscape'
-                ? 'bg-[#4a2c18] text-[#f8efe0] dark:bg-[#d49a3a] dark:text-[#140e09] font-semibold'
-                : 'text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
+                ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
+                : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
             }`}
             title="Desktop 16:9 Widescreen"
           >
@@ -67,10 +67,10 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
           <button
             type="button"
             onClick={() => onChangeOrientation('portrait')}
-            className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
               orientation === 'portrait'
-                ? 'bg-[#4a2c18] text-[#f8efe0] dark:bg-[#d49a3a] dark:text-[#140e09] font-semibold'
-                : 'text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
+                ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
+                : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
             }`}
             title="Phone 9:16 Portrait"
           >
@@ -84,7 +84,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
             id="btn-theme-toggle"
             type="button"
             onClick={onToggleTheme}
-            className="px-3 py-2 rounded-xl bg-[#f8efe0] hover:bg-[#eddcc0] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="western-btn-frame px-3.5 py-2 rounded-xl bg-[#f8efe0] hover:bg-[#eddcc0] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] text-[#24160b] dark:text-[#f5ead6] border-2 border-[#c9b086] hover:border-[#8f341b] dark:border-[#3c2b1c] dark:hover:border-[#d49a3a] font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
             title={resolvedTheme === 'dark' ? 'Switch to Aged Parchment Map' : 'Switch to Frontier Night'}
           >
             {resolvedTheme === 'dark' ? (

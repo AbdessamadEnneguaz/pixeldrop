@@ -100,7 +100,7 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
 
                 <button
                   type="submit"
-                  className="m-1.5 px-4 py-2 rounded-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="western-btn-frame m-1.5 px-4 py-2 rounded-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] border-2 border-[#6e2410] dark:border-[#f3d8a8]/60 font-semibold text-xs sm:text-sm cursor-pointer whitespace-nowrap shrink-0 shadow-sm"
                 >
                   Search
                 </button>
@@ -108,7 +108,7 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
             </form>
 
             {/* Interactive Category Filter Buttons */}
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Wallpaper genres">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Wallpaper genres">
               {GENRE_FILTERS.map((cat) => {
                 const isActive = !searchQuery && selectedCategory === cat.id;
                 return (
@@ -120,10 +120,10 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
                       onSearchChange('');
                       onSelectCategory(cat.id);
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+                    className={`western-btn-frame px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 border-2 shadow-xs ${
                       isActive
-                        ? 'bg-[#4a2c18] text-[#f8efe0] border-[#4a2c18] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#d49a3a] font-semibold'
-                        : 'bg-[#efe1c6]/80 hover:bg-[#e4cfa7] text-[#3d2716] border-[#cfb68a] dark:bg-[#261b12] dark:hover:bg-[#332418] dark:text-[#d8c3a5] dark:border-[#3e2c1d]'
+                        ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-sm'
+                        : 'bg-[#efe1c6]/90 hover:bg-[#e4cfa7] text-[#3d2716] border-[#c2a472] hover:border-[#8f341b] dark:bg-[#261b12] dark:hover:bg-[#332418] dark:text-[#d8c3a5] dark:border-[#493422] dark:hover:border-[#d49a3a]'
                     }`}
                   >
                     {cat.label}
