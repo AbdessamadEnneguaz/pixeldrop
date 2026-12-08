@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Download, Heart, Check, MonitorSmartphone, RefreshCw } from 'lucide-react';
 import { Wallpaper } from '../types';
 import { downloadWallpaperDirectly } from '../utils/downloadHelper';
+import { MONETAG_DIRECT_LINK, isSponsorUnlocked, markSponsorUnlocked } from '../utils/monetagSponsor';
 import { CompassRoseIcon, CowboyHatIcon } from './WesternMotifs';
 
 interface WallpaperCardProps {
@@ -53,6 +54,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
   const [isLoaded, setIsLoaded] = useState(false);
   const [allFailed, setAllFailed] = useState(candidateSources.length === 0);
   const [quickDownloading, setQuickDownloading] = useState(false);
+  const [, setSponsorTick] = useState(0);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   const currentSrc = candidateSources[sourceIndex] || null;
@@ -105,6 +107,8 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
 
   const handleQuickDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    markSponsorUnlocked();
+    setSponsorTick((t) => t + 1);
     setQuickDownloading(true);
     try {
       await downloadWallpaperDirectly(wallpaper, 'original');
@@ -259,31 +263,59 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
               <span className="hidden md:inline">Preview</span>
             </button>
 
-            {/* Quick 4K Download Framed Button */}
-            <button
-              type="button"
-              onClick={handleQuickDownload}
-              disabled={quickDownloading}
-              className={`western-btn-frame px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer border-2 shadow-md whitespace-nowrap ${
-                quickDownloading
-                  ? 'bg-[#2f6b3a] text-white border-[#8ad696]'
-                  : 'bg-[#8f341b] hover:bg-[#a63d20] dark:bg-[#d49a3a] dark:hover:bg-[#e5ae4d] text-[#fffaf0] dark:text-[#140e09] border-[#f3d8a8]/65 dark:border-[#fffaf0]/60'
-              }`}
-              title="Download 4K Master"
-              aria-label="Download wallpaper"
-            >
-              {quickDownloading ? (
-                <>
-                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>Saved</span>
-                </>
-              ) : (
-                <>
-                  <Download className="w-3.5 h-3.5 stroke-[2.2]" />
-                  <span>Download</span>
-                </>
-              )}
-            </button>
+            {/* Quick 4K Download Framed Button (opens Monetag Direct Link when unlock needed) */}
+            {isSponsorUnlocked() ? (
+              <button
+                type="button"
+                onClick={handleQuickDownload}
+                disabled={quickDownloading}
+                className={`western-btn-frame px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer border-2 shadow-md whitespace-nowrap ${
+                  quickDownloading
+                    ? 'bg-[#2f6b3a] text-white border-[#8ad696]'
+                    : 'bg-[#8f341b] hover:bg-[#a63d20] dark:bg-[#d49a3a] dark:hover:bg-[#e5ae4d] text-[#fffaf0] dark:text-[#140e09] border-[#f3d8a8]/65 dark:border-[#fffaf0]/60'
+                }`}
+                title="Download 4K Master"
+                aria-label="Download wallpaper"
+              >
+                {quickDownloading ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Saved</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-3.5 h-3.5 stroke-[2.2]" />
+                    <span>Download</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <a
+                href={MONETAG_DIRECT_LINK}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                onClick={handleQuickDownload}
+                className={`western-btn-frame px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer border-2 shadow-md whitespace-nowrap ${
+                  quickDownloading
+                    ? 'bg-[#2f6b3a] text-white border-[#8ad696]'
+                    : 'bg-[#8f341b] hover:bg-[#a63d20] dark:bg-[#d49a3a] dark:hover:bg-[#e5ae4d] text-[#fffaf0] dark:text-[#140e09] border-[#f3d8a8]/65 dark:border-[#fffaf0]/60'
+                }`}
+                title="Download 4K Master"
+                aria-label="Download wallpaper"
+              >
+                {quickDownloading ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Saved</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-3.5 h-3.5 stroke-[2.2]" />
+                    <span>Download</span>
+                  </>
+                )}
+              </a>
+            )}
           </div>
         </div>
       </div>

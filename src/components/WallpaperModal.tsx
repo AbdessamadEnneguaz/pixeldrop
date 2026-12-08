@@ -28,6 +28,7 @@ import { Wallpaper, DownloadResolution } from '../types';
 import { CowboyHatIcon, CompassRoseIcon } from './WesternMotifs';
 import { downloadWallpaperDirectly, getOriginalHighResUrl } from '../utils/downloadHelper';
 import { fetchAggregatedWallpapers } from '../services/multiApiAggregator';
+import { MONETAG_DIRECT_LINK, isSponsorUnlocked, markSponsorUnlocked } from '../utils/monetagSponsor';
 
 interface WallpaperModalProps {
   wallpaper: Wallpaper | null;
@@ -122,6 +123,12 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   const [isSettingPhone, setIsSettingPhone] = useState(false);
   const [phoneActionFeedback, setPhoneActionFeedback] = useState<string | null>(null);
   const [desktopActionFeedback, setDesktopActionFeedback] = useState<string | null>(null);
+  const [pendingSponsoredAction, setPendingSponsoredAction] = useState<
+    | { type: 'download'; resolution: DownloadResolution }
+    | { type: 'phone' }
+    | { type: 'desktop-bat' }
+    | null
+  >(null);
 
   useEffect(() => {
     setHasWebShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
@@ -182,7 +189,8 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
       if (activeTag === 'input' || activeTag === 'textarea') return;
 
       if (e.key === 'Escape') {
-        if (showKeyboardHelper) setShowKeyboardHelper(false);
+        if (pendingSponsoredAction) setPendingSponsoredAction(null);
+        else if (showKeyboardHelper) setShowKeyboardHelper(false);
         else if (showSlideshowSettings) setShowSlideshowSettings(false);
         else if (showResDropdown) setShowResDropdown(false);
         else onClose();
@@ -248,6 +256,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     setImageLoaded(false);
     setModalSrcIdx(0);
     setShowResDropdown(false);
+    setPendingSponsoredAction(null);
   }, [wallpaper?.id, wallpaper?.fullUrl, wallpaper?.url, wallpaper?.imageUrl]);
 
   useEffect(() => {
@@ -323,7 +332,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
 
   if (!wallpaper) return null;
 
-  const handleDownload = async (resolution: DownloadResolution) => {
+  const executeDownload = async (resolution: DownloadResolution) => {
     setDownloadingRes(resolution);
     setShowResDropdown(false);
     setDownloadStatus(
@@ -345,6 +354,15 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
         setDownloadStatus('');
       }, 2000);
     }
+  };
+
+  const handleDownload = (resolution: DownloadResolution) => {
+    setShowResDropdown(false);
+    if (!isSponsorUnlocked()) {
+      setPendingSponsoredAction({ type: 'download', resolution });
+      return;
+    }
+    void executeDownload(resolution);
   };
 
   // Helper to ensure an image is converted to a 100% valid baseline JPEG readable by all phone galleries
@@ -486,7 +504,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
 
   const handleCopyShareLink = handleShare;
 
-  const handleSetAsPhoneWallpaper = async () => {
+  const executeSetAsPhoneWallpaper = async () => {
     if (!wallpaper) return;
     setIsSettingPhone(true);
     setPhoneActionFeedback('Preparing universal phone format...');
@@ -559,7 +577,16 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     }
   };
 
-  const handleDownloadWindowsWallpaperBat = () => {
+  const handleSetAsPhoneWallpaper = () => {
+    if (!wallpaper) return;
+    if (!isSponsorUnlocked()) {
+      setPendingSponsoredAction({ type: 'phone' });
+      return;
+    }
+    void executeSetAsPhoneWallpaper();
+  };
+
+  const executeDownloadWindowsWallpaperBat = () => {
     if (!wallpaper) return;
     const rawMasterUrl = getOriginalHighResUrl(wallpaper, 'desktop') || wallpaper.fullUrl || wallpaper.url || wallpaper.imageUrl;
     const sanitizedTitle = (wallpaper.title || 'wallpaper').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30);
@@ -606,6 +633,31 @@ exit
 
     setDesktopActionFeedback('Script downloaded! Double-click to set desktop.');
     setTimeout(() => setDesktopActionFeedback(null), 5000);
+  };
+
+  const handleDownloadWindowsWallpaperBat = () => {
+    if (!wallpaper) return;
+    if (!isSponsorUnlocked()) {
+      setShowDesktopModal(false);
+      setPendingSponsoredAction({ type: 'desktop-bat' });
+      return;
+    }
+    executeDownloadWindowsWallpaperBat();
+  };
+
+  const handleConfirmSponsoredAction = () => {
+    const action = pendingSponsoredAction;
+    markSponsorUnlocked();
+    setPendingSponsoredAction(null);
+    if (!action) return;
+
+    if (action.type === 'download') {
+      void executeDownload(action.resolution);
+    } else if (action.type === 'phone') {
+      void executeSetAsPhoneWallpaper();
+    } else if (action.type === 'desktop-bat') {
+      executeDownloadWindowsWallpaperBat();
+    }
   };
 
   const handleSelectRelated = (relatedWp: Wallpaper) => {
@@ -1353,6 +1405,77 @@ exit
                   className="px-4 py-2 rounded-lg bg-[#4a2c18] hover:bg-[#5e3920] dark:bg-[#2e2116] text-[#f8efe0] font-semibold text-xs transition-colors cursor-pointer"
                 >
                   Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {/* Mandatory Monetag Sponsor Unlock Gate (No Skip Choice) */}
+        {pendingSponsoredAction && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Unlock Free 4K Download"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#140e09]/85 backdrop-blur-sm"
+            onClick={() => setPendingSponsoredAction(null)}
+          >
+            <div
+              className="w-full max-w-md bg-[#f8efe0] dark:bg-[#1a120b] border-2 border-[#8f341b] dark:border-[#d49a3a] rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 text-[#24160b] dark:text-[#f5ead6]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-xl bg-[#e8d6b6] dark:bg-[#2a1e14] border-2 border-[#c9b086] dark:border-[#493422] flex items-center justify-center text-[#8f341b] dark:text-[#d49a3a] shrink-0">
+                  <CowboyHatIcon className="w-7 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-western-mono uppercase tracking-wide text-[#8f341b] dark:text-[#d49a3a] font-bold">
+                    PixelDrop Free 4K Unlock
+                  </p>
+                  <h3 className="font-western-display font-bold text-lg leading-snug">
+                    1 Step to Unlock Your Download
+                  </h3>
+                </div>
+              </div>
+
+              <p className="text-xs sm:text-sm text-[#5e432c] dark:text-[#c9b496] leading-relaxed">
+                Click the button below to visit our featured sponsor partner. Your free high-resolution{' '}
+                <span className="font-semibold text-[#24160b] dark:text-[#f5ead6]">
+                  {pendingSponsoredAction.type === 'phone'
+                    ? 'Phone Wallpaper'
+                    : pendingSponsoredAction.type === 'desktop-bat'
+                    ? 'Desktop Auto-Setter Script'
+                    : pendingSponsoredAction.resolution === 'original'
+                    ? 'Original 4K Master'
+                    : `${pendingSponsoredAction.resolution.toUpperCase()} Edition`}
+                </span>{' '}
+                starts downloading automatically right after you click.
+              </p>
+
+              <div className="pt-1 flex flex-col gap-2.5">
+                <a
+                  id="btn-sponsor-unlock-download"
+                  href={MONETAG_DIRECT_LINK}
+                  target="_blank"
+                  rel="noopener noreferrer sponsored"
+                  onClick={handleConfirmSponsoredAction}
+                  className="western-btn-frame w-full py-3 px-4 rounded-xl bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] border-2 border-[#6e2410] dark:border-[#f3d8a8]/65 font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap shadow-md cursor-pointer"
+                >
+                  <span>
+                    {pendingSponsoredAction.type === 'phone'
+                      ? 'Continue & Set Phone Wallpaper'
+                      : pendingSponsoredAction.type === 'desktop-bat'
+                      ? 'Continue & Download Script'
+                      : 'Continue & Download Free 4K'}
+                  </span>
+                  <ExternalLink className="w-4 h-4 shrink-0" />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => setPendingSponsoredAction(null)}
+                  className="western-btn-frame w-full py-2 px-4 rounded-xl bg-[#efe1c6] hover:bg-[#e5d1ac] dark:bg-[#241a11] dark:hover:bg-[#312317] text-[#5e432c] dark:text-[#b59d7d] border-2 border-[#c9b086] dark:border-[#3c2b1c] font-semibold text-xs cursor-pointer"
+                >
+                  Cancel
                 </button>
               </div>
             </div>
