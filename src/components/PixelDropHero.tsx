@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
 import { WallpaperCategory } from '../types';
 import { CowboyHatIcon, CompassRoseIcon } from './WesternMotifs';
+import heroCowboyEmblem from '../assets/images/western_cowboy_hero_emblem_1796144799493.jpg';
 
 interface PixelDropHeroProps {
   searchQuery: string;
@@ -147,7 +148,7 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
         >
           {!heroImgError ? (
             <img
-              src="/src/assets/images/western_cowboy_hero_emblem_1796144799493.jpg"
+              src={heroCowboyEmblem}
               alt="Vintage Western cowboy Stetson hat resting on an old frontier map beside a brass compass"
               referrerPolicy="no-referrer"
               onError={() => setHeroImgError(true)}

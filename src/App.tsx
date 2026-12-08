@@ -20,6 +20,7 @@ import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { PrivacyAdSenseModal } from './components/PrivacyAdSenseModal';
 import { NextjsInstructionsModal } from './components/NextjsInstructionsModal';
 import { TopAdBanner } from './components/TopAdBanner';
+import oldMapBg from './assets/images/western_old_map_bg_1796144798754.jpg';
 import { Heart, Search, X } from 'lucide-react';
 
 const FAVORITES_STORAGE_KEY = 'pixeldrop_favorites_v3';
@@ -241,7 +242,7 @@ export default function App() {
             isDark ? 'opacity-[0.14] sepia contrast-125' : 'opacity-45 mix-blend-multiply'
           }`}
           style={{
-            backgroundImage: "url('/src/assets/images/western_old_map_bg_1796144798754.jpg')",
+            backgroundImage: `url(${oldMapBg})`,
           }}
         />
         <div

@@ -159,3 +159,11 @@ body {
     transform: none;
   }
 }
+
+/* Keep unfilled AdSense slots invisible and transparent */
+ins.adsbygoogle {
+  background: transparent !important;
+}
+ins.adsbygoogle[data-ad-status="unfilled"] {
+  display: none !important;
+}

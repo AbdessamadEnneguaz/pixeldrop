@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Heart } from 'lucide-react';
 import { CowboyHatIcon } from './WesternMotifs';
 import { WallpaperCategory } from '../types';
+import brandCrestIcon from '../assets/images/pixeldrop_brand_icon_1796327422864.jpg';
 
 interface NavbarProps {
   activeTab: 'wallpapers' | 'favorites';
@@ -68,7 +69,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span className="w-8 h-8 rounded-lg overflow-hidden border-2 border-[#8f341b]/70 dark:border-[#d49a3a]/80 bg-[#24160b] flex items-center justify-center shadow-xs shrink-0">
             {!logoFallback ? (
               <img
-                src="/src/assets/images/pixeldrop_brand_icon_1796327422864.jpg"
+                src={brandCrestIcon}
                 alt="PixelDrop official crest"
                 referrerPolicy="no-referrer"
                 onError={() => setLogoFallback(true)}
