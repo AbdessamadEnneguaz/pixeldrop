@@ -19,6 +19,7 @@ import { Footer } from './components/Footer';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { PrivacyAdSenseModal } from './components/PrivacyAdSenseModal';
 import { NextjsInstructionsModal } from './components/NextjsInstructionsModal';
+import { TopAdBanner } from './components/TopAdBanner';
 import { Heart, Search, X } from 'lucide-react';
 
 const FAVORITES_STORAGE_KEY = 'pixeldrop_favorites_v3';
@@ -279,6 +280,9 @@ export default function App() {
         {/* Wallpapers Discovery View */}
         {activeTab === 'wallpapers' && (
           <>
+            {/* Compact Top Ad Banner (non-intrusive, top-only placement) */}
+            <TopAdBanner />
+
             {/* Western Frontier Hero Section */}
             <PixelDropHero
               searchQuery={searchQuery}

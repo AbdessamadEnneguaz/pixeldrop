@@ -649,6 +649,14 @@ async function startServer() {
     res.json({ status: 'ok', hasPexelsKey: Boolean(process.env.PEXELS_API_KEY) });
   });
 
+  // Monetag Root Verification & Multitag Service Worker (/sw.js)
+  app.get('/sw.js', (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.sendFile(path.join(process.cwd(), 'public', 'sw.js'));
+  });
+
   // Serve public/ icons and manifest explicitly with accurate MIME types
   app.use(express.static(path.join(process.cwd(), 'public')));
 

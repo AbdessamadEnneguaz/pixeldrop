@@ -6,7 +6,7 @@
       "destination": "/api/$1"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/|sw\\.js|ads\\.txt|robots\\.txt|sitemap\\.xml|favicon\\.svg|icon-512\\.jpg|apple-touch-icon\\.jpg|site\\.webmanifest|google38525e8d8e7f1155\\.html|assets/).*)",
       "destination": "/index.html"
     }
   ]
