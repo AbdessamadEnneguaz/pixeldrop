@@ -417,13 +417,12 @@ async function getPinterestSession(): Promise<{ cookieStr: string; csrfToken: st
   }
 
   const resp = await fetchWithTimeout(
-    'https://www.pinterest.com/ideas/wallpapers/918523989163/',
+    'https://www.pinterest.com/',
     {
       headers: {
         'User-Agent': DESKTOP_UA,
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.9',
-        Referer: 'https://www.pinterest.com/',
       },
     },
     3200

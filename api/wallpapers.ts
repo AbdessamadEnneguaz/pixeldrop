@@ -1,16 +1,15 @@
 /**
- * Vercel Serverless Function: 4-Source Multi-Aggregator Wallpaper Proxy
+ * Vercel Serverless Function: 5-Source Multi-Aggregator Wallpaper Proxy
  * Route: /api/wallpapers
- * 
+ *
+ * Self-contained (zero relative imports) for 100% compatibility with Vercel Node ESM runtime.
  * Supports:
- * 1. Pexels API: Realistic photography, landscape, architecture, curated 4K views
- * 2. Wallhaven API: Anime, fantasy, cyberpunk, digital illustrations (SFW purity=100)
- * 3. Unsplash API: Aesthetic, minimalist, architecture, interior, lifestyle
- * 4. Pixabay API: Illustrations, vectors, cartoon styles, graphics
- * 5. Pinterest Scraper + RSS: High-res curated aesthetic & phone/desktop pins
+ * 1. Pexels API
+ * 2. Wallhaven API
+ * 3. Unsplash API
+ * 4. Pixabay API
+ * 5. Pinterest Curated Board RSS Feeds + BaseSearchResource
  */
-
-import { fetchPinterestWallpapers } from './_pinterest';
 
 interface VercelReq {
   method?: string;
@@ -30,6 +29,9 @@ export interface UnifiedWallpaperResponseItem {
   id: string;
   url: string;
   thumbnail: string;
+  fullUrl?: string;
+  thumbUrl?: string;
+  imageUrl?: string;
   source: 'pexels' | 'wallhaven' | 'unsplash' | 'pixabay' | 'Pinterest';
   photographer: string;
   width: number;
@@ -39,6 +41,7 @@ export interface UnifiedWallpaperResponseItem {
   authorProfile?: string;
   category: string;
   orientation: 'landscape' | 'portrait' | 'square';
+  color?: string;
   src?: {
     original: string;
     large2x: string;
@@ -51,12 +54,391 @@ export interface UnifiedWallpaperResponseItem {
   };
 }
 
+interface PinterestBoardEntry {
+  url: string;
+  label: string;
+  keywords: string[];
+}
+
+const PINTEREST_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+const PINTEREST_BOARDS: Record<string, PinterestBoardEntry[]> = {
+  wallpapers: [
+    {
+      url: 'https://www.pinterest.com/unsplash/wallpapers.rss',
+      label: 'Unsplash Wallpapers',
+      keywords: ['wallpaper', '4k', 'hd', 'background', 'phone', 'desktop', 'aesthetic', 'trending'],
+    },
+    {
+      url: 'https://www.pinterest.com/unsplash/feed.rss',
+      label: 'Unsplash Curated',
+      keywords: ['aesthetic', 'photography', '4k', 'hd', 'wallpaper', 'modern', 'art'],
+    },
+    {
+      url: 'https://www.pinterest.com/unsplash/architecture.rss',
+      label: 'Architecture & Urban',
+      keywords: ['architecture', 'city', 'building', 'minimal', 'minimalist', 'geometric', 'urban'],
+    },
+  ],
+  dark: [
+    {
+      url: 'https://www.pinterest.com/nasa/james-webb-space-telescope.rss',
+      label: 'Deep Space Dark',
+      keywords: ['dark', 'amoled', 'black', 'space', 'cosmos', 'nebula', 'stars', 'night'],
+    },
+    {
+      url: 'https://www.pinterest.com/unsplash/3d-renders.rss',
+      label: 'Dark 3D & Abstract',
+      keywords: ['dark', 'amoled', '3d', 'abstract', 'render', 'cyberpunk', 'neon', 'futuristic'],
+    },
+    {
+      url: 'https://www.pinterest.com/dccomics/feed.rss',
+      label: 'Dark Comics & Gotham',
+      keywords: ['dark', 'batman', 'gothic', 'night', 'amoled', 'hero', 'noir'],
+    },
+  ],
+  anime: [
+    {
+      url: 'https://www.pinterest.com/vizmedia/feed.rss',
+      label: 'Anime & Manga Art',
+      keywords: ['anime', 'manga', 'otaku', 'japan', 'character', 'shonen', 'illustration'],
+    },
+    {
+      url: 'https://www.pinterest.com/funimation/feed.rss',
+      label: 'Anime Classics',
+      keywords: ['anime', 'animation', 'japan', 'fantasy', 'scenery', 'character'],
+    },
+    {
+      url: 'https://www.pinterest.com/wacom/feed.rss',
+      label: 'Digital Concept Art',
+      keywords: ['anime', 'digital art', 'concept art', 'illustration', 'fantasy', 'drawing'],
+    },
+    {
+      url: 'https://www.pinterest.com/behance/illustration.rss',
+      label: 'Curated Illustrations',
+      keywords: ['illustration', 'art', 'fantasy', 'anime', 'vector', 'colorful'],
+    },
+  ],
+  aesthetic: [
+    {
+      url: 'https://www.pinterest.com/unsplash/interiors.rss',
+      label: 'Minimalist Interiors',
+      keywords: ['minimal', 'minimalist', 'aesthetic', 'clean', 'cozy', 'calm', 'pastel'],
+    },
+    {
+      url: 'https://www.pinterest.com/dezeen/feed.rss',
+      label: 'Architectural Minimal',
+      keywords: ['minimal', 'minimalist', 'modern', 'architecture', 'design', 'aesthetic'],
+    },
+    {
+      url: 'https://www.pinterest.com/leicacamera/feed.rss',
+      label: 'Leica Fine Art',
+      keywords: ['aesthetic', 'vintage', 'film', 'street', 'monochrome', 'minimal', 'portrait'],
+    },
+  ],
+  cars: [
+    {
+      url: 'https://www.pinterest.com/porsche/porsche.rss',
+      label: 'Porsche Studio',
+      keywords: ['car', 'cars', 'porsche', 'supercar', 'sports car', 'automotive', 'racing'],
+    },
+    {
+      url: 'https://www.pinterest.com/mclaren/feed.rss',
+      label: 'McLaren Supercars',
+      keywords: ['car', 'cars', 'mclaren', 'supercar', 'hypercar', 'f1', 'automotive'],
+    },
+    {
+      url: 'https://www.pinterest.com/bugatti/feed.rss',
+      label: 'Bugatti Hypercars',
+      keywords: ['car', 'cars', 'bugatti', 'hypercar', 'luxury', 'speed', 'automotive'],
+    },
+  ],
+  nature: [
+    {
+      url: 'https://www.pinterest.com/unsplash/nature.rss',
+      label: 'Nature Landscapes',
+      keywords: ['nature', 'mountain', 'forest', 'lake', 'sunset', 'landscape', 'ocean', 'sky'],
+    },
+    {
+      url: 'https://www.pinterest.com/natgeo/feed.rss',
+      label: 'National Geographic Earth',
+      keywords: ['nature', 'earth', 'wildlife', 'mountain', 'ocean', 'western', 'desert', 'canyon'],
+    },
+    {
+      url: 'https://www.pinterest.com/unsplash/travel.rss',
+      label: 'Scenic Horizons',
+      keywords: ['travel', 'nature', 'sunset', 'western', 'desert', 'beach', 'valley', 'cliff'],
+    },
+  ],
+  space: [
+    {
+      url: 'https://www.pinterest.com/nasa/james-webb-space-telescope.rss',
+      label: 'Webb Space Telescope',
+      keywords: ['space', 'galaxy', 'nebula', 'stars', 'cosmos', 'universe', 'planet'],
+    },
+    {
+      url: 'https://www.pinterest.com/nasa/earth.rss',
+      label: 'NASA Earth Views',
+      keywords: ['space', 'earth', 'planet', 'orbit', 'ocean', 'horizon'],
+    },
+  ],
+  cyberpunk: [
+    {
+      url: 'https://www.pinterest.com/unsplash/3d-renders.rss',
+      label: '3D Neon & Sci-Fi',
+      keywords: ['cyberpunk', 'neon', '3d', 'abstract', 'futuristic', 'sci-fi', 'tech', 'synthwave'],
+    },
+    {
+      url: 'https://www.pinterest.com/unsplash/textures-patterns.rss',
+      label: 'Abstract Textures',
+      keywords: ['abstract', 'texture', 'pattern', 'gradient', 'fluid', 'minimal', 'art'],
+    },
+    {
+      url: 'https://www.pinterest.com/xbox/feed.rss',
+      label: 'Gaming Worlds',
+      keywords: ['gaming', 'cyberpunk', 'sci-fi', 'fantasy', 'futuristic', 'neon'],
+    },
+  ],
+};
+
+const PINTEREST_CATEGORY_GROUPS: Record<string, string[]> = {
+  all: ['wallpapers', 'nature', 'dark', 'cyberpunk', 'aesthetic'],
+  trending: ['wallpapers', 'dark', 'nature', 'cars', 'anime'],
+  western: ['nature', 'space', 'aesthetic'],
+  nature: ['nature', 'space', 'wallpapers'],
+  amoled: ['dark', 'space', 'cyberpunk'],
+  dark: ['dark', 'space', 'cyberpunk'],
+  space: ['space', 'dark'],
+  minimalist: ['aesthetic', 'wallpapers', 'cyberpunk'],
+  cars: ['cars'],
+  anime: ['anime', 'cyberpunk'],
+  abstract: ['cyberpunk', 'dark', 'wallpapers'],
+  fantasy: ['anime', 'cyberpunk', 'space'],
+  cyberpunk: ['cyberpunk', 'dark', 'anime'],
+  city: ['wallpapers', 'aesthetic', 'cyberpunk'],
+  tech: ['cyberpunk', 'dark', 'space'],
+};
+
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 4000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function upgradePinterestUrl(rawUrl: string, target: 'originals' | '736x' | '474x' | '236x'): string {
+  if (!rawUrl || !rawUrl.includes('pinimg.com')) return rawUrl;
+  return rawUrl.replace(/\/(170x|236x|474x|564x|600x315|736x|originals)\//i, `/${target}/`);
+}
+
+function decodeXml(text: string): string {
+  return text
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/gi, "'")
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(Number(dec)))
+    .trim();
+}
+
+function pickPinterestBoards(query: string, category: string, page: number): PinterestBoardEntry[] {
+  const tokens = query.toLowerCase().split(/\s+/).filter((t) => t.length >= 2);
+  const all: PinterestBoardEntry[] = [];
+  const seen = new Set<string>();
+  for (const b of Object.values(PINTEREST_BOARDS).flat()) {
+    if (!seen.has(b.url)) {
+      seen.add(b.url);
+      all.push(b);
+    }
+  }
+
+  let picked: PinterestBoardEntry[] = [];
+  if (tokens.length > 0) {
+    picked = all
+      .map((b) => {
+        let s = 0;
+        for (const tk of tokens) {
+          if (b.label.toLowerCase().includes(tk)) s += 4;
+          for (const kw of b.keywords) {
+            if (kw === tk) s += 5;
+            else if (kw.includes(tk) || tk.includes(kw)) s += 2;
+          }
+        }
+        return { b, s };
+      })
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 4)
+      .map((x) => x.b);
+  }
+
+  if (picked.length < 3) {
+    const keys = PINTEREST_CATEGORY_GROUPS[category.toLowerCase()] || PINTEREST_CATEGORY_GROUPS.all;
+    const catBoards = keys.flatMap((k) => PINTEREST_BOARDS[k] || []);
+    const pickedUrls = new Set(picked.map((x) => x.url));
+    for (const b of catBoards) {
+      if (!pickedUrls.has(b.url)) {
+        pickedUrls.add(b.url);
+        picked.push(b);
+      }
+      if (picked.length >= 4) break;
+    }
+  }
+
+  if (page > 1 && picked.length > 1) {
+    const shift = (page - 1) % picked.length;
+    picked = [...picked.slice(shift), ...picked.slice(0, shift)];
+  }
+  return picked.slice(0, 4);
+}
+
+async function fetchPinterestRssWallpapers(
+  query: string,
+  category: string,
+  page: number,
+  perPage: number
+): Promise<UnifiedWallpaperResponseItem[]> {
+  const boards = pickPinterestBoards(query || category, category, page);
+  const tokens = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((t) => t.length >= 2 && !['wallpaper', 'wallpapers', '4k', 'hd', 'background'].includes(t));
+
+  const settled = await Promise.allSettled(
+    boards.map(async (board) => {
+      try {
+        const resp = await fetchWithTimeout(
+          board.url,
+          {
+            headers: {
+              'User-Agent': PINTEREST_UA,
+              Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+              'Accept-Language': 'en-US,en;q=0.9',
+              Referer: 'https://www.pinterest.com/',
+            },
+          },
+          3800
+        );
+        if (!resp.ok) {
+          console.error(`[Vercel /api/wallpapers Pinterest RSS] ${board.url} HTTP ${resp.status}`);
+          return [] as Array<{ item: UnifiedWallpaperResponseItem; score: number }>;
+        }
+        const xml = await resp.text();
+        if (!xml || !xml.includes('<item>')) return [];
+
+        const list: Array<{ item: UnifiedWallpaperResponseItem; score: number }> = [];
+        const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+        let match: RegExpExecArray | null;
+        while ((match = itemRegex.exec(xml)) !== null) {
+          const block = match[1];
+          const titleRaw = decodeXml(block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '');
+          const linkRaw = decodeXml(block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '');
+          const descRaw = decodeXml(block.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || '');
+          const rawImg = descRaw.match(/src=["'](https:\/\/i\.pinimg\.com\/[^"']+)["']/i)?.[1] || '';
+          if (
+            !rawImg ||
+            rawImg.includes('/avatars/') ||
+            rawImg.includes('/user/') ||
+            rawImg.endsWith('.gif') ||
+            !/\.(jpg|jpeg|png|webp)(\?|$)/i.test(rawImg)
+          ) {
+            continue;
+          }
+
+          const fullUrl = upgradePinterestUrl(rawImg, 'originals');
+          const thumbUrl = upgradePinterestUrl(rawImg, '736x');
+          const mediumUrl = upgradePinterestUrl(rawImg, '474x');
+          const smallUrl = upgradePinterestUrl(rawImg, '236x');
+          const pinId =
+            linkRaw.match(/\/pin\/([^/]+)/)?.[1] ||
+            fullUrl.split('/').pop()?.split('.')[0]?.slice(0, 14) ||
+            String(list.length + 1);
+          const cleanTitle =
+            titleRaw.replace(/@\w+/g, '').replace(/#[\w-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 90) ||
+            `${board.label} 4K Wallpaper`;
+
+          let score = 0;
+          if (tokens.length > 0) {
+            const hay = `${cleanTitle} ${descRaw} ${board.keywords.join(' ')}`.toLowerCase();
+            for (const tk of tokens) {
+              if (cleanTitle.toLowerCase().includes(tk)) score += 5;
+              else if (hay.includes(tk)) score += 2;
+            }
+          }
+
+          list.push({
+            score,
+            item: {
+              id: `pinterest-rss-${pinId}`,
+              url: fullUrl,
+              thumbnail: thumbUrl,
+              fullUrl,
+              thumbUrl,
+              imageUrl: thumbUrl,
+              source: 'Pinterest',
+              photographer: board.label,
+              width: 1080,
+              height: 1920,
+              title: cleanTitle,
+              authorName: board.label,
+              authorProfile: '',
+              category: category || 'all',
+              orientation: 'portrait',
+              color: '#18181b',
+              src: {
+                original: fullUrl,
+                large2x: fullUrl,
+                large: thumbUrl,
+                medium: mediumUrl,
+                small: smallUrl,
+                portrait: thumbUrl,
+                landscape: fullUrl,
+                tiny: smallUrl,
+              },
+            },
+          });
+        }
+        return list;
+      } catch (err: any) {
+        console.error(`[Vercel /api/wallpapers Pinterest RSS] ${board.url} error:`, err?.message || err);
+        return [];
+      }
+    })
+  );
+
+  const pools: Array<Array<{ item: UnifiedWallpaperResponseItem; score: number }>> = [];
+  for (const r of settled) {
+    if (r.status === 'fulfilled' && r.value.length > 0) pools.push(r.value);
+  }
+  const merged: Array<{ item: UnifiedWallpaperResponseItem; score: number }> = [];
+  const seenUrls = new Set<string>();
+  const maxLen = pools.reduce((m, p) => Math.max(m, p.length), 0);
+  for (let i = 0; i < maxLen; i++) {
+    for (const p of pools) {
+      if (i < p.length && !seenUrls.has(p[i].item.url)) {
+        seenUrls.add(p[i].item.url);
+        merged.push(p[i]);
+      }
+    }
+  }
+  if (tokens.length > 0) merged.sort((a, b) => b.score - a.score);
+  return merged.map((x) => x.item).slice(0, perPage);
+}
+
 function isWallhavenIntent(query: string, category: string): boolean {
   const text = `${query} ${category}`.toLowerCase();
   const keywords = [
     'anime', 'fantasy', 'cyberpunk', 'digital art', 'manga', 'comic',
     'scifi', 'sci-fi', 'synthwave', 'gaming', 'game', 'waifu',
-    'genshin', 'concept art', 'pixel art', 'futuristic', 'mecha'
+    'genshin', 'concept art', 'pixel art', 'futuristic', 'mecha',
   ];
   return (
     category === 'anime' ||
@@ -70,7 +452,7 @@ function isPixabayIllustrationIntent(query: string, category: string): boolean {
   const text = `${query} ${category}`.toLowerCase();
   const keywords = [
     'illustration', 'illustrations', 'vector', 'vectors', 'cartoon',
-    'drawing', 'drawings', 'clipart', 'graphic', 'sketch', 'doodle', 'pattern'
+    'drawing', 'drawings', 'clipart', 'graphic', 'sketch', 'doodle', 'pattern',
   ];
   return keywords.some((kw) => text.includes(kw));
 }
@@ -79,7 +461,7 @@ function isAestheticLifestyleIntent(query: string, category: string): boolean {
   const text = `${query} ${category}`.toLowerCase();
   const keywords = [
     'aesthetic', 'minimalist', 'minimal', 'architecture', 'lifestyle',
-    'interior', 'coffee', 'cozy', 'travel', 'street', 'portrait', 'plants', 'nature'
+    'interior', 'coffee', 'cozy', 'travel', 'street', 'portrait', 'plants', 'nature',
   ];
   return (
     category === 'minimalist' ||
@@ -112,9 +494,8 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   try {
     const rawQuery = (typeof req.query?.query === 'string' ? req.query.query : '')?.trim() || '';
     const category = (typeof req.query?.category === 'string' ? req.query.category : '')?.trim() || '';
-    const orientationParam = (typeof req.query?.orientation === 'string' ? req.query.orientation : '')?.trim() || '';
     const sourceParam = (typeof req.query?.source === 'string' ? req.query.source : 'all')?.trim().toLowerCase() || 'all';
-    const page = Math.max(1, parseInt((typeof req.query?.page === 'string' ? req.query.page : '1'), 10));
+    const page = Math.max(1, parseInt((typeof req.query?.page === 'string' ? req.query.page : '1'), 10) || 1);
     const perPage = Math.min(
       80,
       Math.max(
@@ -126,7 +507,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
             ? req.query.perPage
             : '40'),
           10
-        )
+        ) || 40
       )
     );
 
@@ -134,7 +515,6 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     const isPb = isPixabayIllustrationIntent(rawQuery, category);
     const isAes = isAestheticLifestyleIntent(rawQuery, category);
 
-    // Fetchers
     const fetchWallhaven = async (count: number) => {
       try {
         const wQuery = rawQuery || category || 'anime';
@@ -143,11 +523,11 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         const url = `https://wallhaven.cc/api/v1/search?${keyParam}q=${encodeURIComponent(
           wQuery
         )}&purity=100&sorting=random&page=${page}`;
-        const resp = await fetch(url, {
+        const resp = await fetchWithTimeout(url, {
           headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' },
-        });
+        }, 4000);
         if (!resp.ok) return [];
-        const data = await resp.json();
+        const data: any = await resp.json();
         const items = data.data || [];
         return items.slice(0, count).map((item: Record<string, unknown>) => {
           const width = Number(item.dimension_x) || 1920;
@@ -157,17 +537,16 @@ export default async function handler(req: VercelReq, res: VercelRes) {
           const thumbs = item.thumbs as Record<string, string> | undefined;
           const highResUrl = String(item.path || item.url || '');
           const thumbUrl = String(thumbs?.large || thumbs?.small || highResUrl);
-          const photographer = 'Wallhaven Artist';
           return {
             id: `wallhaven-${String(item.id)}`,
             url: highResUrl,
             thumbnail: thumbUrl,
             source: 'wallhaven' as const,
-            photographer,
+            photographer: 'Wallhaven Artist',
             width,
             height,
             title: `${wQuery.charAt(0).toUpperCase() + wQuery.slice(1)} Illustration 4K`,
-            authorName: photographer,
+            authorName: 'Wallhaven Artist',
             authorProfile: String(item.url || 'https://wallhaven.cc'),
             category: category || (item.category as string) || 'anime',
             orientation,
@@ -198,9 +577,9 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         const url = `https://pixabay.com/api/?key=${encodeURIComponent(
           pbKey
         )}&q=${encodeURIComponent(pbQuery)}&image_type=${imgType}&safesearch=true&page=${page}&per_page=${limit}`;
-        const resp = await fetch(url);
+        const resp = await fetchWithTimeout(url, {}, 4000);
         if (!resp.ok) return [];
-        const data = await resp.json();
+        const data: any = await resp.json();
         const hits = data.hits || [];
         return hits.map((hit: Record<string, unknown>) => {
           const width = Number(hit.imageWidth) || 1920;
@@ -254,9 +633,9 @@ export default async function handler(req: VercelReq, res: VercelRes) {
           : `https://api.unsplash.com/photos?client_id=${encodeURIComponent(
               unsKey
             )}&page=${page}&per_page=${count}&order_by=popular`;
-        const resp = await fetch(url, { headers: { 'Accept-Version': 'v1' } });
+        const resp = await fetchWithTimeout(url, { headers: { 'Accept-Version': 'v1' } }, 4000);
         if (!resp.ok) return [];
-        const data = await resp.json();
+        const data: any = await resp.json();
         const items = Array.isArray(data) ? data : data.results || [];
         return items.map((item: Record<string, unknown>) => {
           const width = Number(item.width) || 1920;
@@ -308,9 +687,9 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         const url = pxQuery
           ? `https://api.pexels.com/v1/search?query=${encodeURIComponent(pxQuery)}&page=${page}&per_page=${count}`
           : `https://api.pexels.com/v1/curated?page=${page}&per_page=${count}`;
-        const resp = await fetch(url, { headers: { Authorization: pxKey } });
+        const resp = await fetchWithTimeout(url, { headers: { Authorization: pxKey } }, 4000);
         if (!resp.ok) return [];
-        const data = await resp.json();
+        const data: any = await resp.json();
         const photos = data.photos || [];
         return photos.map((photo: Record<string, unknown>) => {
           const width = Number(photo.width) || 1920;
@@ -352,13 +731,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     };
 
     const fetchPinterest = (count: number) =>
-      fetchPinterestWallpapers({
-        query: rawQuery,
-        category,
-        orientation: orientationParam,
-        page,
-        perPage: count,
-      });
+      fetchPinterestRssWallpapers(rawQuery, category, page, count);
 
     let collected: UnifiedWallpaperResponseItem[] = [];
     const sourcesUsed: string[] = [];
