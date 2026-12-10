@@ -82,9 +82,13 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
                 <input
                   id="hero-search-input"
                   type="text"
-                  placeholder="Search 4K wallpapers (e.g. cowboy, canyon, sunset, dark)..."
+                  placeholder="Search 4K wallpapers (e.g. batman, bmw, sunset, dark)..."
                   value={localInput}
-                  onChange={(e) => setLocalInput(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setLocalInput(nextVal);
+                    onSearchChange(nextVal);
+                  }}
                   className="w-full bg-transparent px-3 py-3 text-sm text-[#24160b] dark:text-[#f5ead6] placeholder-[#8a6c4e] dark:placeholder-[#877156] focus:outline-none"
                 />
 

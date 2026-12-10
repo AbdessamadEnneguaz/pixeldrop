@@ -286,6 +286,29 @@ const CATEGORY_TO_PINTEREST_QUERY: Record<string, string> = {
   tech: 'futuristic tech dark wallpaper',
 };
 
+const GENERIC_BROWSE_QUERIES = new Set([
+  '',
+  'wallpaper',
+  'wallpapers',
+  'wallpaper 4k',
+  'wallpaper 4k background',
+  '4k wallpaper',
+  'trending 4k wallpaper popular stunning',
+  'tablet 4k aesthetic',
+  'aesthetic 4k wallpaper',
+  'trending hd wallpaper',
+]);
+
+function isGenericBrowseQuery(q: string): boolean {
+  const norm = q.toLowerCase().trim();
+  if (!norm) return true;
+  if (GENERIC_BROWSE_QUERIES.has(norm)) return true;
+  const meaningful = norm
+    .split(/\s+/)
+    .filter((t) => t.length >= 2 && !['wallpaper', 'wallpapers', '4k', 'hd', 'uhd', 'background', 'backgrounds'].includes(t));
+  return meaningful.length === 0;
+}
+
 // Ephemeral session cache for Pinterest CSRF + cookies (refreshed every 10 minutes)
 let cachedSession: { cookieStr: string; csrfToken: string; expiresAt: number } | null = null;
 // Bookmark pagination cache keyed by normalized query + page
@@ -544,12 +567,13 @@ async function fetchViaPublicBoardsRss(
   category: string,
   query: string,
   page: number,
-  timeoutMs = 7000
+  timeoutMs = 7000,
+  strictQueryMatch = false
 ): Promise<PinterestWallpaperItem[]> {
   const tokens = query
     .toLowerCase()
     .split(/\s+/)
-    .filter((t) => t.length >= 2 && !['wallpaper', 'wallpapers', '4k', 'hd'].includes(t));
+    .filter((t) => t.length >= 2 && !['wallpaper', 'wallpapers', '4k', 'hd', 'uhd', 'background'].includes(t));
 
   const settled = await Promise.allSettled(
     boards.map(async (board) => {
@@ -636,10 +660,16 @@ async function fetchViaPublicBoardsRss(
           // Score relevance to user search tokens so matching pins appear first
           let matchScore = 0;
           if (tokens.length > 0) {
-            const searchable = `${cleanTitle} ${strippedDesc} ${board.label} ${board.keywords.join(' ')}`.toLowerCase();
+            const pinOwnText = `${cleanTitle} ${strippedDesc}`.toLowerCase();
+            const searchable = strictQueryMatch
+              ? pinOwnText
+              : `${pinOwnText} ${board.label} ${board.keywords.join(' ')}`.toLowerCase();
             for (const tk of tokens) {
               if (cleanTitle.toLowerCase().includes(tk)) matchScore += 5;
               else if (searchable.includes(tk)) matchScore += 2;
+            }
+            if (strictQueryMatch && matchScore === 0) {
+              continue;
             }
           }
 
@@ -954,28 +984,45 @@ export async function fetchPinterestWallpapers(
     ? `${baseQuery}${orientSuffix}`.trim()
     : `${baseQuery} wallpaper${orientSuffix}`.trim();
 
+  const isSpecificSearch = Boolean(rawQuery && !isGenericBrowseQuery(rawQuery));
   const targetBoards = selectBoardsForQuery(rawQuery || category, category, page);
 
   const seen = new Set<string>();
   let collected: PinterestWallpaperItem[] = [];
 
-  if (opts.fastRssOnly) {
-    // Fast RSS-first path for unified /api/wallpapers searches (avoids slow HTML CSRF bootstrap round-trip)
-    const rssItems = await fetchViaPublicBoardsRss(targetBoards, category, rawQuery, page, 3500);
+  if (opts.fastRssOnly && !isSpecificSearch) {
+    // Fast RSS-only path for default browsing & category feeds (cached <5ms, rich 25-60 pins)
+    const rssItems = await fetchViaPublicBoardsRss(targetBoards, category, rawQuery, page, 3500, false);
     if (rssItems.length > 0) {
       collected = rssItems;
     } else {
       collected = await fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.7));
     }
+  } else if (isSpecificSearch) {
+    // User typed a specific search query: run BaseSearchResource + strictly-matched RSS only (never return unrelated RSS pins!)
+    const [rssMatched, searchItems] = await Promise.all([
+      fetchViaPublicBoardsRss(targetBoards, category, rawQuery, page, 2600, true),
+      fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.85)),
+    ]);
+    const maxLen = Math.max(searchItems.length, rssMatched.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (i < searchItems.length && !seen.has(searchItems[i].fullUrl)) {
+        seen.add(searchItems[i].fullUrl);
+        collected.push(searchItems[i]);
+      }
+      if (i < rssMatched.length && !seen.has(rssMatched[i].fullUrl)) {
+        seen.add(rssMatched[i].fullUrl);
+        collected.push(rssMatched[i]);
+      }
+    }
   } else {
-    // Run RSS boards and BaseSearchResource simultaneously so Vercel never waits on sequential blocks
+    // Dedicated /api/pinterest browse: RSS + BaseSearchResource
     const [rssItems, searchItems] = await Promise.all([
       fetchViaPublicBoardsRss(targetBoards, category, rawQuery, page),
       fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.7)),
     ]);
 
     if (searchItems.length > 0 && rssItems.length > 0) {
-      // Interleave BaseSearchResource exact pins + RSS pins cleanly
       const maxLen = Math.max(searchItems.length, rssItems.length);
       for (let i = 0; i < maxLen; i++) {
         if (i < searchItems.length && !seen.has(searchItems[i].fullUrl)) {
@@ -992,7 +1039,6 @@ export async function fetchPinterestWallpapers(
     } else if (searchItems.length > 0) {
       collected = searchItems;
     } else {
-      // Last-resort HTML scrape if both RSS and JSON API failed
       console.warn('[Pinterest] Both RSS and BaseSearchResource returned 0 items; attempting HTML fallback.');
       collected = await fetchViaSearchHtmlPwsData(effectiveQuery, category);
     }

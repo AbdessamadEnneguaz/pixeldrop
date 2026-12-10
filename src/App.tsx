@@ -428,7 +428,14 @@ export default function App() {
             {/* Western Frontier Hero Section */}
             <PixelDropHero
               searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
+              onSearchChange={(val) => {
+                setSearchQuery(val);
+                if (val.trim()) {
+                  setSelectedCategory('all');
+                }
+                setActiveTab('wallpapers');
+                setPage(1);
+              }}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
                 setSelectedCategory(cat);

@@ -50,10 +50,25 @@ async function startServer() {
       const cLower = category.toLowerCase();
       const text = `${qLower} ${cLower}`;
 
+      const STOP_WORDS = new Set([
+        'wallpaper', 'wallpapers', '4k', 'hd', 'uhd', 'background', 'backgrounds',
+        'desktop', 'phone', 'mobile', 'tablet', 'aesthetic', 'popular', 'trending',
+        'stunning', 'free', 'photo', 'photos', 'image', 'images', 'picture', 'pictures',
+      ]);
+      const searchTokens = qLower
+        .split(/\s+/)
+        .map((t) => t.replace(/[^\p{L}\p{N}-]/gu, ''))
+        .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
+      const isSpecificSearch = searchTokens.length > 0;
+
       const wallhavenKeywords = [
         'anime', 'fantasy', 'cyberpunk', 'digital art', 'manga', 'comic',
         'scifi', 'sci-fi', 'synthwave', 'gaming', 'game', 'waifu',
-        'genshin', 'concept art', 'pixel art', 'futuristic', 'mecha'
+        'genshin', 'concept art', 'pixel art', 'futuristic', 'mecha',
+        'naruto', 'goku', 'luffy', 'dragon ball', 'one piece', 'attack on titan',
+        'demon slayer', 'jujutsu', 'gojo', 'valorant', 'elden ring', 'fortnite',
+        'minecraft', 'batman', 'spiderman', 'spider-man', 'joker', 'marvel',
+        'iron man', 'zelda', 'pokemon', 'samurai', 'katana', 'dragon', 'neon',
       ];
       const isWallhaven =
         cLower === 'anime' ||
@@ -76,7 +91,7 @@ async function startServer() {
         cLower === 'nature' ||
         aestheticKeywords.some((kw) => text.includes(kw));
 
-      // Shuffler utility
+      // Shuffler utility for default browse feeds
       const interleaveAndShuffle = (arrays: any[][]) => {
         const valid = arrays.filter((arr) => arr && arr.length > 0);
         if (valid.length === 0) return [];
@@ -97,6 +112,55 @@ async function startServer() {
         return resList;
       };
 
+      // Relevance ranker & noise filter for explicit user search queries
+      const rankSearchResults = (arrays: any[][]) => {
+        const phrase = searchTokens.join(' ');
+        const matched: Array<{ item: any; score: number }> = [];
+        const unmatched: Array<{ item: any; score: number }> = [];
+
+        for (const arr of arrays) {
+          if (!arr || arr.length === 0) continue;
+          arr.forEach((item: any, rankIdx: number) => {
+            if (!item) return;
+            const hay = `${item.title || ''} ${item.alt || ''} ${item.category || ''}`.toLowerCase();
+            let tokenHits = 0;
+            for (const tk of searchTokens) {
+              const stem = tk.length > 3 && tk.endsWith('s') ? tk.slice(0, -1) : tk;
+              if (hay.includes(tk) || (stem.length >= 3 && hay.includes(stem))) {
+                tokenHits++;
+              }
+            }
+            const strictProvider = Boolean(item._strictMatch);
+            const hasExactPhrase = phrase.length >= 2 && hay.includes(phrase);
+            const hasAllTokens = tokenHits === searchTokens.length;
+
+            let score = 0;
+            if (hasExactPhrase) score += 45;
+            if (hasAllTokens) score += 25;
+            score += tokenHits * 14;
+            if (strictProvider) score += 18;
+            score -= rankIdx * 0.4;
+
+            if (tokenHits > 0 || strictProvider) {
+              matched.push({ item, score });
+            } else {
+              unmatched.push({ item, score: -rankIdx });
+            }
+          });
+        }
+
+        matched.sort((a, b) => b.score - a.score);
+        // Only append lower-confidence stock fallbacks when fewer than 8 direct matches exist
+        if (matched.length >= 8) {
+          return matched.map((m) => m.item);
+        }
+        unmatched.sort((a, b) => b.score - a.score);
+        return [...matched.map((m) => m.item), ...unmatched.map((u) => u.item)];
+      };
+
+      const mergeResults = (arrays: any[][]) =>
+        isSpecificSearch ? rankSearchResults(arrays) : interleaveAndShuffle(arrays);
+
       // 1. Wallhaven fetcher
       const fetchWallhaven = async (q: string, p: number, count: number) => {
         try {
@@ -109,9 +173,10 @@ async function startServer() {
               : orientationParam === 'landscape'
               ? '&ratios=landscape'
               : '';
+          const sortingMode = isSpecificSearch ? 'relevance' : 'random';
           const url = `https://wallhaven.cc/api/v1/search?${keyParam}q=${encodeURIComponent(
             wQuery
-          )}&purity=100&sorting=random${ratioParam}&page=${p}`;
+          )}&purity=100&sorting=${sortingMode}${ratioParam}&page=${p}`;
           const resp = await fastFetch(url, {
             headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' },
           });
@@ -137,6 +202,7 @@ async function startServer() {
               authorProfile: '',
               category: category || item.category || 'anime',
               orientation,
+              _strictMatch: isSpecificSearch,
               src: {
                 original: highResUrl,
                 large2x: highResUrl,
@@ -346,8 +412,8 @@ async function startServer() {
         }
       };
 
-      const fetchPinterest = (q: string, p: number, count: number, fastRssOnly = true) =>
-        fetchPinterestWallpapers({
+      const fetchPinterest = async (q: string, p: number, count: number, fastRssOnly = true) => {
+        const items = await fetchPinterestWallpapers({
           query: q,
           category,
           orientation: orientationParam,
@@ -355,6 +421,8 @@ async function startServer() {
           perPage: count,
           fastRssOnly,
         });
+        return isSpecificSearch ? items.map((it) => ({ ...it, _strictMatch: true })) : items;
+      };
 
       let wallpapers: any[] = [];
       const sourcesUsed: string[] = [];
@@ -374,22 +442,24 @@ async function startServer() {
         ]);
         if (px.length > 0) sourcesUsed.push('pexels');
         if (pin.length > 0) sourcesUsed.push('Pinterest');
-        wallpapers = interleaveAndShuffle([px, pin]);
+        wallpapers = mergeResults([px, pin]);
       } else if (isWallhaven) {
-        const [wh, pb, pin] = await Promise.all([
+        const [wh, pb, pin, uns] = await Promise.all([
           fetchWallhaven(rawQuery, page, perPage),
           fetchPixabay(rawQuery, page, largeChunk, true),
           fetchPinterest(rawQuery, page, pinChunk, true),
+          isSpecificSearch ? fetchUnsplash(rawQuery, page, 12) : Promise.resolve([]),
         ]);
         if (wh.length > 0) sourcesUsed.push('wallhaven');
         if (pb.length > 0) sourcesUsed.push('pixabay');
         if (pin.length > 0) sourcesUsed.push('Pinterest');
-        wallpapers = interleaveAndShuffle([wh, pin, pb]);
+        if (uns.length > 0) sourcesUsed.push('unsplash');
+        wallpapers = mergeResults([wh, pin, uns, pb]);
         if (wallpapers.length < 18) {
           const px = await fetchPexels(rawQuery, page, largeChunk);
           if (px.length > 0) {
             sourcesUsed.push('pexels');
-            wallpapers = interleaveAndShuffle([wallpapers, px]);
+            wallpapers = mergeResults([wallpapers, px]);
           }
         }
       } else if (isPixabayIllustration) {
@@ -401,26 +471,28 @@ async function startServer() {
         if (pb.length > 0) sourcesUsed.push('pixabay');
         if (wh.length > 0) sourcesUsed.push('wallhaven');
         if (pin.length > 0) sourcesUsed.push('Pinterest');
-        wallpapers = interleaveAndShuffle([pb, pin, wh]);
+        wallpapers = mergeResults([pb, pin, wh]);
         if (wallpapers.length < 18) {
           const px = await fetchPexels(rawQuery, page, largeChunk);
           if (px.length > 0) {
             sourcesUsed.push('pexels');
-            wallpapers = interleaveAndShuffle([wallpapers, px]);
+            wallpapers = mergeResults([wallpapers, px]);
           }
         }
       } else if (isAesthetic) {
-        const [uns, px, pin, pb] = await Promise.all([
+        const [uns, px, pin, pb, wh] = await Promise.all([
           fetchUnsplash(rawQuery, page, largeChunk),
           fetchPexels(rawQuery, page, largeChunk),
           fetchPinterest(rawQuery, page, pinChunk, true),
           fetchPixabay(rawQuery, page, Math.max(12, Math.floor(perPage / 3)), false),
+          isSpecificSearch ? fetchWallhaven(rawQuery, page, 14) : Promise.resolve([]),
         ]);
         if (uns.length > 0) sourcesUsed.push('unsplash');
         if (px.length > 0) sourcesUsed.push('pexels');
         if (pin.length > 0) sourcesUsed.push('Pinterest');
         if (pb.length > 0) sourcesUsed.push('pixabay');
-        wallpapers = interleaveAndShuffle([uns, pin, px, pb]);
+        if (wh.length > 0) sourcesUsed.push('wallhaven');
+        wallpapers = mergeResults([uns, px, pin, wh, pb]);
       } else {
         const [px, uns, pb, wh, pin] = await Promise.all([
           fetchPexels(rawQuery, page, largeChunk),
@@ -434,25 +506,33 @@ async function startServer() {
         if (pb.length > 0) sourcesUsed.push('pixabay');
         if (wh.length > 0) sourcesUsed.push('wallhaven');
         if (pin.length > 0) sourcesUsed.push('Pinterest');
-        wallpapers = interleaveAndShuffle([px, pin, uns, pb, wh]);
+        wallpapers = mergeResults([wh, pin, px, uns, pb]);
       }
 
-      // Deduplicate and filter out any malformed records missing a valid image URL
+      // Deduplicate, strip internal helper flags, and filter out malformed records
       const seenUrls = new Set<string>();
-      wallpapers = wallpapers.filter((w: any) => {
-        if (
-          !w ||
-          typeof w.url !== 'string' ||
-          !w.url.startsWith('http') ||
-          typeof w.thumbnail !== 'string' ||
-          !w.thumbnail.startsWith('http') ||
-          seenUrls.has(w.url)
-        ) {
-          return false;
-        }
-        seenUrls.add(w.url);
-        return true;
-      });
+      wallpapers = wallpapers
+        .filter((w: any) => {
+          if (
+            !w ||
+            typeof w.url !== 'string' ||
+            !w.url.startsWith('http') ||
+            typeof w.thumbnail !== 'string' ||
+            !w.thumbnail.startsWith('http') ||
+            seenUrls.has(w.url)
+          ) {
+            return false;
+          }
+          seenUrls.add(w.url);
+          return true;
+        })
+        .map((w: any) => {
+          if ('_strictMatch' in w) {
+            const { _strictMatch, ...clean } = w;
+            return clean;
+          }
+          return w;
+        });
 
       const legacyPhotos = wallpapers.map((w: any) => ({
         id: w.id,
@@ -819,10 +899,10 @@ async function startServer() {
   // Serve public/ icons and manifest explicitly with accurate MIME types
   app.use(express.static(path.join(process.cwd(), 'public')));
 
-  // 2. Vite middleware setup
+  // 2. Vite middleware setup (HMR disabled so proxy iframes never emit WebSocket errors)
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
