@@ -17,6 +17,8 @@ export type WallpaperCategory =
 
 export type WallpaperOrientation = 'all' | 'landscape' | 'portrait' | 'square';
 
+export type WallpaperSourceFilter = 'all' | 'pinterest';
+
 // Pexels API Color Parameter Palette options (supported officially by Pexels API search endpoint)
 export type PexelsColorPalette =
   | 'all'
@@ -59,7 +61,7 @@ export interface NormalizedWallpaper {
   id: string;
   url: string; // High-res download link
   thumbnail: string; // Preview image
-  source: 'pexels' | 'wallhaven' | 'unsplash' | 'pixabay';
+  source: 'pexels' | 'wallhaven' | 'unsplash' | 'pixabay' | 'Pinterest';
   photographer?: string;
   title?: string;
   authorName?: string;
@@ -77,7 +79,7 @@ export interface UnifiedWallpaperItem {
   authorProfile: string;
   width: number;
   height: number;
-  source: 'pexels' | 'wallhaven' | 'unsplash' | 'pixabay';
+  source: 'pexels' | 'wallhaven' | 'unsplash' | 'pixabay' | 'Pinterest';
 }
 
 export interface Wallpaper {
@@ -97,7 +99,7 @@ export interface Wallpaper {
   height: number;
   tags: string[];
   description: string;
-  source: 'pexels' | 'wallhaven' | 'pixabay' | 'unsplash' | 'curated' | 'waifupics';
+  source: 'pexels' | 'wallhaven' | 'pixabay' | 'unsplash' | 'Pinterest' | 'curated' | 'waifupics';
   views: number;
   downloads: number;
   likes: number;

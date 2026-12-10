@@ -58,6 +58,8 @@ function buildHeadersForUrl(url: string): Record<string, string> {
     headers['Referer'] = 'https://unsplash.com/';
   } else if (lowerUrl.includes('pixabay.com')) {
     headers['Referer'] = 'https://pixabay.com/';
+  } else if (lowerUrl.includes('pinimg.com')) {
+    headers['Referer'] = 'https://www.pinterest.com/';
   }
 
   return headers;

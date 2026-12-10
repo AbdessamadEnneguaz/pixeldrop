@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
+import { fetchPinterestWallpapers } from './api/_pinterest';
 
 dotenv.config();
 
@@ -18,6 +19,7 @@ async function startServer() {
       const color = (req.query.color as string)?.trim() || '';
       const size = (req.query.size as string)?.trim() || '';
       const orientationParam = (req.query.orientation as string)?.trim() || '';
+      const sourceParam = ((req.query.source as string)?.trim() || 'all').toLowerCase();
       const page = Math.max(1, parseInt((req.query.page as string) || '1', 10));
       const perPage = Math.min(
         80,
@@ -324,12 +326,25 @@ async function startServer() {
         }
       };
 
+      const fetchPinterest = (q: string, p: number, count: number) =>
+        fetchPinterestWallpapers({
+          query: q,
+          category,
+          orientation: orientationParam,
+          page: p,
+          perPage: count,
+        });
+
       let wallpapers: any[] = [];
       const sourcesUsed: string[] = [];
 
       const hasAdvancedPexelsFilter = Boolean((color && color !== 'all') || (size && size !== 'all'));
 
-      if (hasAdvancedPexelsFilter) {
+      if (sourceParam === 'pinterest') {
+        const pin = await fetchPinterest(rawQuery, page, perPage);
+        if (pin.length > 0) sourcesUsed.push('Pinterest');
+        wallpapers = pin;
+      } else if (hasAdvancedPexelsFilter) {
         // Direct query to Pexels with exact Pexels API color and size parameters
         const px = await fetchPexels(rawQuery, page, perPage);
         if (px.length > 0) {
@@ -337,13 +352,15 @@ async function startServer() {
           wallpapers = px;
         }
       } else if (isWallhaven) {
-        const [wh, pb] = await Promise.all([
+        const [wh, pb, pin] = await Promise.all([
           fetchWallhaven(rawQuery, page, perPage),
           fetchPixabay(rawQuery, page, Math.floor(perPage / 2), true),
+          fetchPinterest(rawQuery, page, Math.max(6, Math.floor(perPage / 3))),
         ]);
         if (wh.length > 0) sourcesUsed.push('wallhaven');
         if (pb.length > 0) sourcesUsed.push('pixabay');
-        wallpapers = interleaveAndShuffle([wh, pb]);
+        if (pin.length > 0) sourcesUsed.push('Pinterest');
+        wallpapers = interleaveAndShuffle([wh, pin, pb]);
         if (wallpapers.length === 0) {
           const px = await fetchPexels(rawQuery, page, perPage);
           if (px.length > 0) {
@@ -352,13 +369,15 @@ async function startServer() {
           }
         }
       } else if (isPixabayIllustration) {
-        const [pb, wh] = await Promise.all([
+        const [pb, wh, pin] = await Promise.all([
           fetchPixabay(rawQuery, page, perPage, true),
           fetchWallhaven(rawQuery, page, Math.floor(perPage / 2)),
+          fetchPinterest(rawQuery, page, Math.max(6, Math.floor(perPage / 3))),
         ]);
         if (pb.length > 0) sourcesUsed.push('pixabay');
         if (wh.length > 0) sourcesUsed.push('wallhaven');
-        wallpapers = interleaveAndShuffle([pb, wh]);
+        if (pin.length > 0) sourcesUsed.push('Pinterest');
+        wallpapers = interleaveAndShuffle([pb, pin, wh]);
         if (wallpapers.length === 0) {
           const px = await fetchPexels(rawQuery, page, perPage);
           if (px.length > 0) {
@@ -367,14 +386,16 @@ async function startServer() {
           }
         }
       } else if (isAesthetic) {
-        const half = Math.ceil(perPage / 2);
-        const [uns, px] = await Promise.all([
-          fetchUnsplash(rawQuery, page, half),
-          fetchPexels(rawQuery, page, half),
+        const chunk = Math.ceil(perPage / 3);
+        const [uns, px, pin] = await Promise.all([
+          fetchUnsplash(rawQuery, page, chunk),
+          fetchPexels(rawQuery, page, chunk),
+          fetchPinterest(rawQuery, page, chunk),
         ]);
         if (uns.length > 0) sourcesUsed.push('unsplash');
         if (px.length > 0) sourcesUsed.push('pexels');
-        wallpapers = interleaveAndShuffle([uns, px]);
+        if (pin.length > 0) sourcesUsed.push('Pinterest');
+        wallpapers = interleaveAndShuffle([uns, pin, px]);
         if (wallpapers.length === 0) {
           const pb = await fetchPixabay(rawQuery, page, perPage, false);
           if (pb.length > 0) {
@@ -383,18 +404,20 @@ async function startServer() {
           }
         }
       } else {
-        const quarter = Math.ceil(perPage / 2);
-        const [px, uns, pb, wh] = await Promise.all([
+        const quarter = Math.ceil(perPage / 3);
+        const [px, uns, pb, wh, pin] = await Promise.all([
           fetchPexels(rawQuery, page, quarter),
           fetchUnsplash(rawQuery, page, quarter),
           fetchPixabay(rawQuery, page, quarter, false),
           fetchWallhaven(rawQuery, page, quarter),
+          fetchPinterest(rawQuery, page, quarter),
         ]);
         if (px.length > 0) sourcesUsed.push('pexels');
         if (uns.length > 0) sourcesUsed.push('unsplash');
         if (pb.length > 0) sourcesUsed.push('pixabay');
         if (wh.length > 0) sourcesUsed.push('wallhaven');
-        wallpapers = interleaveAndShuffle([px, uns, pb, wh]);
+        if (pin.length > 0) sourcesUsed.push('Pinterest');
+        wallpapers = interleaveAndShuffle([px, pin, uns, pb, wh]);
       }
 
       // Filter out any malformed records missing a valid image URL
@@ -441,6 +464,59 @@ async function startServer() {
     }
   });
 
+  // Dedicated Pinterest Search & Curated RSS Endpoint (No OAuth required)
+  app.get('/api/pinterest', async (req, res) => {
+    try {
+      const query = (req.query.query as string)?.trim() || '';
+      const category = (req.query.category as string)?.trim() || 'all';
+      const orientation = (req.query.orientation as string)?.trim() || '';
+      const page = Math.max(1, parseInt((req.query.page as string) || '1', 10) || 1);
+      const perPage = Math.min(
+        50,
+        Math.max(8, parseInt((req.query.per_page as string) || (req.query.perPage as string) || '24', 10) || 24)
+      );
+
+      const wallpapers = await fetchPinterestWallpapers({
+        query,
+        category,
+        orientation,
+        page,
+        perPage,
+      });
+
+      const legacyPhotos = wallpapers.map((w) => ({
+        id: w.id,
+        url: w.fullUrl,
+        photographer: w.photographer,
+        photographer_url: '',
+        photographer_id: 0,
+        width: w.width,
+        height: w.height,
+        src: w.src,
+        alt: w.title,
+      }));
+
+      res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
+      return res.json({
+        page,
+        per_page: perPage,
+        total_results: Math.max(wallpapers.length * 20, 200),
+        source: 'Pinterest',
+        sources_used: ['Pinterest'],
+        wallpapers,
+        photos: legacyPhotos,
+      });
+    } catch (err) {
+      console.error('Express error for /api/pinterest:', err);
+      return res.status(500).json({
+        error: 'Failed to fetch Pinterest wallpapers',
+        wallpapers: [],
+        photos: [],
+        total_results: 0,
+      });
+    }
+  });
+
   // Fast Inline Image Proxy (Recovers thumbnails blocked by hotlinking / CORS / rate-limit headers)
   const ALLOWED_IMAGE_HOSTS = [
     'pexels.com',
@@ -448,6 +524,7 @@ async function startServer() {
     'pixabay.com',
     'wallhaven.cc',
     'whvn.cc',
+    'pinimg.com',
   ];
 
   app.get('/api/image-proxy', async (req, res) => {
@@ -485,6 +562,8 @@ async function startServer() {
         headers['Referer'] = 'https://www.pexels.com/';
       } else if (hostname.includes('unsplash.com')) {
         headers['Referer'] = 'https://unsplash.com/';
+      } else if (hostname.includes('pinimg.com')) {
+        headers['Referer'] = 'https://www.pinterest.com/';
       }
 
       let upstream = await fetch(targetUrl, { headers });
@@ -580,6 +659,8 @@ async function startServer() {
           headers['Referer'] = 'https://unsplash.com/';
         } else if (lowerUrl.includes('pixabay.com')) {
           headers['Referer'] = 'https://pixabay.com/';
+        } else if (lowerUrl.includes('pinimg.com')) {
+          headers['Referer'] = 'https://www.pinterest.com/';
         }
 
         let upstream = await fetch(candidateUrl, { method: 'GET', headers });

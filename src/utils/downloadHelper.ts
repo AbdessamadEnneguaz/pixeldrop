@@ -44,6 +44,9 @@ export function getPhoneSafeFallbackUrl(wallpaper: Wallpaper | any): string {
       if (trimmed.includes('images.unsplash.com')) {
         return `${trimmed.split('?')[0]}?w=1440&fm=jpg&q=90`;
       }
+      if (trimmed.includes('i.pinimg.com')) {
+        return trimmed.replace(/\/(170x|236x|474x|originals)\//i, '/736x/');
+      }
       return trimmed;
     }
   }
@@ -348,7 +351,10 @@ export async function downloadWallpaperDirectly(
     return;
   }
 
-  const cleanId = String(wallpaper.id || 'wallpaper').replace(/^pexels-|^pixabay-|^wallhaven-|^unsplash-/, '');
+  const cleanId = String(wallpaper.id || 'wallpaper').replace(
+    /^pexels-|^pixabay-|^wallhaven-|^unsplash-|^pinterest-rss-|^pinterest-/,
+    ''
+  );
   const rawExt = (targetUrl || fallbackUrl).toLowerCase().includes('.png') ? '.png' : '.jpg';
   let filename = isPhoneProfile
     ? `PixelDrop-Mobile-HD-${cleanId}.jpg`

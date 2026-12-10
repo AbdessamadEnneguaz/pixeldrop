@@ -1,6 +1,7 @@
 import {
   Wallpaper,
   WallpaperCategory,
+  WallpaperSourceFilter,
   UnifiedWallpaperItem,
   PexelsPhotoSrc,
 } from '../types';
@@ -218,7 +219,8 @@ export async function fetchFromPexels(
   searchQuery: string,
   color?: string,
   size?: string,
-  orientation?: string
+  orientation?: string,
+  sourceFilter: WallpaperSourceFilter = 'all'
 ): Promise<Wallpaper[]> {
   const query = searchQuery.trim() || CATEGORY_SEARCH_QUERIES[category] || 'wallpaper 4k';
   const searchParams = new URLSearchParams({
@@ -237,8 +239,12 @@ export async function fetchFromPexels(
   if (orientation && orientation !== 'all') {
     searchParams.set('orientation', orientation);
   }
+  if (sourceFilter && sourceFilter !== 'all') {
+    searchParams.set('source', sourceFilter);
+  }
 
-  const targetUrl = `/api/wallpapers?${searchParams.toString()}`;
+  const endpointBase = sourceFilter === 'pinterest' ? '/api/pinterest' : '/api/wallpapers';
+  const targetUrl = `${endpointBase}?${searchParams.toString()}`;
 
   console.log(`🔍 [Multi-Proxy Search] Initiating fetch:`, {
     targetUrl,
@@ -279,11 +285,11 @@ export async function fetchFromPexels(
       if (data.wallpapers && data.wallpapers.length > 0) {
         return data.wallpapers.map((w: any) => ({
           id: w.id,
-          url: w.url,
-          thumbnail: w.thumbnail,
-          fullUrl: w.url,
-          thumbUrl: w.thumbnail,
-          imageUrl: w.thumbnail,
+          url: w.fullUrl || w.url,
+          thumbnail: w.thumbUrl || w.thumbnail,
+          fullUrl: w.fullUrl || w.url,
+          thumbUrl: w.thumbUrl || w.thumbnail,
+          imageUrl: w.thumbUrl || w.thumbnail,
           title: w.title || 'PixelDrop 4K Wallpaper',
           authorName: w.authorName || 'PixelDrop Studio',
           authorProfile: '',
@@ -408,17 +414,28 @@ export async function fetchAggregatedWallpapers(
   searchQuery: string = '',
   color?: string,
   size?: string,
-  orientation?: string
+  orientation?: string,
+  sourceFilter: WallpaperSourceFilter = 'all'
 ): Promise<AggregatedWallpapersResult> {
   const cleanSearch = searchQuery.trim();
 
   try {
-    const serverWallpapers = await fetchFromPexels(page, perPage, category, cleanSearch, color, size, orientation);
+    const serverWallpapers = await fetchFromPexels(
+      page,
+      perPage,
+      category,
+      cleanSearch,
+      color,
+      size,
+      orientation,
+      sourceFilter
+    );
     
     if (serverWallpapers && serverWallpapers.length > 0) {
       const pexelsCount = serverWallpapers.filter((w) => w.source === 'pexels').length;
       const unsplashCount = serverWallpapers.filter((w) => w.source === 'unsplash').length;
       const wallhavenCount = serverWallpapers.filter((w) => w.source === 'wallhaven').length;
+      const pinterestCount = serverWallpapers.filter((w) => w.source === 'Pinterest').length;
       const pixabayCount = serverWallpapers.filter((w) => w.source === 'pixabay').length;
 
       return {
@@ -426,9 +443,18 @@ export async function fetchAggregatedWallpapers(
         total: Math.max(1000, page * 30 + (serverWallpapers.length >= 10 ? 500 : 0)),
         hasMore: serverWallpapers.length >= 8,
         sources: {
-          pexelsCount: pexelsCount + unsplashCount + wallhavenCount,
+          pexelsCount: pexelsCount + unsplashCount + wallhavenCount + pinterestCount,
           pixabayCount,
         },
+      };
+    }
+
+    if (sourceFilter === 'pinterest') {
+      return {
+        wallpapers: [],
+        total: 0,
+        hasMore: false,
+        sources: { pexelsCount: 0, pixabayCount: 0 },
       };
     }
   } catch (err) {

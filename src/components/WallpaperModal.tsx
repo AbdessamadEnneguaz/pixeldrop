@@ -303,11 +303,11 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
           if (data.wallpapers && data.wallpapers.length > 0) {
             items = data.wallpapers.map((w: any) => ({
               id: w.id,
-              url: w.url,
-              thumbnail: w.thumbnail,
-              fullUrl: w.url,
-              thumbUrl: w.thumbnail,
-              imageUrl: w.thumbnail,
+              url: w.fullUrl || w.url,
+              thumbnail: w.thumbUrl || w.thumbnail,
+              fullUrl: w.fullUrl || w.url,
+              thumbUrl: w.thumbUrl || w.thumbnail,
+              imageUrl: w.thumbUrl || w.thumbnail,
               title: w.title || `${keyword} 4K Wallpaper`,
               authorName: /wallhaven|pexels|pixabay|unsplash/i.test(w.authorName || '')
                 ? 'PixelDrop Studio'
@@ -319,7 +319,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
               height: w.height || 1080,
               tags: [keyword, '4k', 'wallpaper'],
               description: `Related 4K wallpaper for ${keyword} on PixelDrop`,
-              source: 'pexels',
+              source: w.source || 'pexels',
               views: 1200,
               downloads: 400,
               likes: 90,
@@ -406,7 +406,10 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
 
       try {
         let fileShared = false;
-        const cleanId = String(wallpaper.id || 'wallpaper').replace(/^pexels-|^pixabay-|^wallhaven-|^unsplash-/, '');
+        const cleanId = String(wallpaper.id || 'wallpaper').replace(
+          /^pexels-|^pixabay-|^wallhaven-|^unsplash-|^pinterest-rss-|^pinterest-/,
+          ''
+        );
         const highResUrl = getOriginalHighResUrl(wallpaper, 'mobile') || wallpaper.url;
         const proxyUrl = `/api/download?url=${encodeURIComponent(highResUrl)}&filename=${encodeURIComponent(`PixelDrop-Share-${cleanId}.jpg`)}`;
 
@@ -488,7 +491,10 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     setIsSettingPhone(true);
     setPhoneActionFeedback('Preparing universal phone format...');
 
-    const cleanId = String(wallpaper.id || 'wallpaper').replace(/^pexels-|^pixabay-|^wallhaven-|^unsplash-/, '');
+    const cleanId = String(wallpaper.id || 'wallpaper').replace(
+      /^pexels-|^pixabay-|^wallhaven-|^unsplash-|^pinterest-rss-|^pinterest-/,
+      '',
+    );
     const highResUrl = getOriginalHighResUrl(wallpaper, 'mobile') || wallpaper.url;
     const fallbackUrl = getPhoneSafeFallbackUrl(wallpaper);
     const fallbackParam = fallbackUrl && fallbackUrl !== highResUrl ? `&fallback=${encodeURIComponent(fallbackUrl)}` : '';

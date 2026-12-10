@@ -1,6 +1,6 @@
 import React from 'react';
-import { WallpaperCategory, WallpaperOrientation } from '../types';
-import { Monitor, Smartphone, Grid, Sun, Moon } from 'lucide-react';
+import { WallpaperCategory, WallpaperOrientation, WallpaperSourceFilter } from '../types';
+import { Monitor, Smartphone, Grid, Sun, Moon, Bookmark } from 'lucide-react';
 import { ActiveTheme } from '../hooks/useSystemTheme';
 
 interface CategoryPillsProps {
@@ -8,6 +8,8 @@ interface CategoryPillsProps {
   onSelectCategory: (category: WallpaperCategory) => void;
   orientation: WallpaperOrientation;
   onChangeOrientation: (orientation: WallpaperOrientation) => void;
+  sourceFilter?: WallpaperSourceFilter;
+  onChangeSourceFilter?: (source: WallpaperSourceFilter) => void;
   totalCount: number;
   resolvedTheme?: ActiveTheme;
   onToggleTheme?: () => void;
@@ -16,6 +18,8 @@ interface CategoryPillsProps {
 export const CategoryPills: React.FC<CategoryPillsProps> = ({
   orientation,
   onChangeOrientation,
+  sourceFilter = 'all',
+  onChangeSourceFilter,
   totalCount,
   resolvedTheme = 'light',
   onToggleTheme,
@@ -29,12 +33,49 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
         </span>
         <span aria-hidden="true">·</span>
         <span className="hidden sm:inline font-western-mono text-[11px]">
-          4K &amp; Ultra HD
+          {sourceFilter === 'pinterest' ? 'Pinterest Feed' : '4K & Ultra HD'}
         </span>
       </div>
 
-      {/* Right side: Orientation Segmented Controls + Parchment/Night Mode Switch */}
+      {/* Right side: Source Filter Tabs + Orientation Segmented Controls + Theme Switch */}
       <div className="flex flex-wrap items-center gap-2">
+        {onChangeSourceFilter && (
+          <div
+            role="group"
+            aria-label="Wallpaper source filter"
+            className="flex items-center gap-1.5 bg-[#e8d6b6] dark:bg-[#1d150e] p-1 rounded-xl border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-xs"
+          >
+            <button
+              id="btn-source-all"
+              type="button"
+              onClick={() => onChangeSourceFilter('all')}
+              className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
+                sourceFilter === 'all'
+                  ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
+                  : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
+              }`}
+              title="Browse all integrated sources"
+            >
+              <span>All Sources</span>
+            </button>
+
+            <button
+              id="btn-source-pinterest"
+              type="button"
+              onClick={() => onChangeSourceFilter('pinterest')}
+              className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
+                sourceFilter === 'pinterest'
+                  ? 'bg-[#8f341b] text-[#fffaf0] border-[#6e2410] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
+                  : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
+              }`}
+              title="Browse curated wallpapers from Pinterest"
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              <span>Pinterest</span>
+            </button>
+          </div>
+        )}
+
         <div className="flex items-center gap-1.5 bg-[#e8d6b6] dark:bg-[#1d150e] p-1 rounded-xl border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-xs">
           <button
             type="button"

@@ -3,6 +3,7 @@ import {
   Wallpaper,
   WallpaperCategory,
   WallpaperOrientation,
+  WallpaperSourceFilter,
   PexelsColorPalette,
   PexelsResolutionRange,
 } from './types';
@@ -35,6 +36,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'wallpapers' | 'favorites'>('wallpapers');
   const [selectedCategory, setSelectedCategory] = useState<WallpaperCategory>('all');
   const [orientation, setOrientation] = useState<WallpaperOrientation>('all');
+  const [sourceFilter, setSourceFilter] = useState<WallpaperSourceFilter>('all');
   const [selectedColor, setSelectedColor] = useState<PexelsColorPalette>('all');
   const [selectedResolution, setSelectedResolution] = useState<PexelsResolutionRange>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -98,7 +100,8 @@ export default function App() {
         debouncedSearch,
         selectedColor !== 'all' ? selectedColor : undefined,
         selectedResolution !== 'all' ? selectedResolution : undefined,
-        orientation !== 'all' ? orientation : undefined
+        orientation !== 'all' ? orientation : undefined,
+        sourceFilter
       );
 
       setWallpapers(res.wallpapers);
@@ -111,7 +114,7 @@ export default function App() {
       isFetchingRef.current = false;
       setIsLoadingMore(false);
     }
-  }, [selectedCategory, debouncedSearch, selectedColor, selectedResolution, orientation]);
+  }, [selectedCategory, debouncedSearch, selectedColor, selectedResolution, orientation, sourceFilter]);
 
   useEffect(() => {
     loadInitialWallpapers();
@@ -133,7 +136,8 @@ export default function App() {
         debouncedSearch,
         selectedColor !== 'all' ? selectedColor : undefined,
         selectedResolution !== 'all' ? selectedResolution : undefined,
-        orientation !== 'all' ? orientation : undefined
+        orientation !== 'all' ? orientation : undefined,
+        sourceFilter
       );
 
       if (res.wallpapers && res.wallpapers.length > 0) {
@@ -153,7 +157,7 @@ export default function App() {
       isFetchingRef.current = false;
       setIsLoadingMore(false);
     }
-  }, [hasMore, page, selectedCategory, debouncedSearch, selectedColor, selectedResolution, orientation]);
+  }, [hasMore, page, selectedCategory, debouncedSearch, selectedColor, selectedResolution, orientation, sourceFilter]);
 
   const toggleFavorite = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -296,7 +300,7 @@ export default function App() {
               totalCount={totalIndexed}
             />
 
-            {/* Orientation Selector & Theme Toggle */}
+            {/* Source Tabs, Orientation Selector & Theme Toggle */}
             <CategoryPills
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
@@ -305,6 +309,11 @@ export default function App() {
               }}
               orientation={orientation}
               onChangeOrientation={setOrientation}
+              sourceFilter={sourceFilter}
+              onChangeSourceFilter={(src) => {
+                setSourceFilter(src);
+                setPage(1);
+              }}
               totalCount={wallpapers.length}
               resolvedTheme={resolvedTheme}
               onToggleTheme={toggleTheme}
@@ -395,6 +404,7 @@ export default function App() {
             setSelectedColor('all');
             setSelectedResolution('all');
             setOrientation('all');
+            setSourceFilter('all');
           }}
           onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
           onLoadMore={handleLoadMore}

@@ -7,7 +7,10 @@
  * 2. Wallhaven API: Anime, fantasy, cyberpunk, digital illustrations (SFW purity=100)
  * 3. Unsplash API: Aesthetic, minimalist, architecture, interior, lifestyle
  * 4. Pixabay API: Illustrations, vectors, cartoon styles, graphics
+ * 5. Pinterest Scraper + RSS: High-res curated aesthetic & phone/desktop pins
  */
+
+import { fetchPinterestWallpapers } from './_pinterest';
 
 interface VercelReq {
   method?: string;
@@ -27,7 +30,7 @@ export interface UnifiedWallpaperResponseItem {
   id: string;
   url: string;
   thumbnail: string;
-  source: 'pexels' | 'wallhaven' | 'unsplash' | 'pixabay';
+  source: 'pexels' | 'wallhaven' | 'unsplash' | 'pixabay' | 'Pinterest';
   photographer: string;
   width: number;
   height: number;
@@ -109,6 +112,8 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   try {
     const rawQuery = (typeof req.query?.query === 'string' ? req.query.query : '')?.trim() || '';
     const category = (typeof req.query?.category === 'string' ? req.query.category : '')?.trim() || '';
+    const orientationParam = (typeof req.query?.orientation === 'string' ? req.query.orientation : '')?.trim() || '';
+    const sourceParam = (typeof req.query?.source === 'string' ? req.query.source : 'all')?.trim().toLowerCase() || 'all';
     const page = Math.max(1, parseInt((typeof req.query?.page === 'string' ? req.query.page : '1'), 10));
     const perPage = Math.min(
       80,
@@ -346,17 +351,32 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       }
     };
 
+    const fetchPinterest = (count: number) =>
+      fetchPinterestWallpapers({
+        query: rawQuery,
+        category,
+        orientation: orientationParam,
+        page,
+        perPage: count,
+      });
+
     let collected: UnifiedWallpaperResponseItem[] = [];
     const sourcesUsed: string[] = [];
 
-    if (isWh) {
-      const [wh, pb] = await Promise.all([
+    if (sourceParam === 'pinterest') {
+      const pin = await fetchPinterest(perPage);
+      if (pin.length > 0) sourcesUsed.push('Pinterest');
+      collected = pin;
+    } else if (isWh) {
+      const [wh, pb, pin] = await Promise.all([
         fetchWallhaven(perPage),
         fetchPixabay(Math.floor(perPage / 2), true),
+        fetchPinterest(Math.max(6, Math.floor(perPage / 3))),
       ]);
       if (wh.length > 0) sourcesUsed.push('wallhaven');
       if (pb.length > 0) sourcesUsed.push('pixabay');
-      collected = interleaveAndShuffle(wh, pb);
+      if (pin.length > 0) sourcesUsed.push('Pinterest');
+      collected = interleaveAndShuffle(wh, pin, pb);
       if (collected.length === 0) {
         const px = await fetchPexels(perPage);
         if (px.length > 0) {
@@ -365,13 +385,15 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         }
       }
     } else if (isPb) {
-      const [pb, wh] = await Promise.all([
+      const [pb, wh, pin] = await Promise.all([
         fetchPixabay(perPage, true),
         fetchWallhaven(Math.floor(perPage / 2)),
+        fetchPinterest(Math.max(6, Math.floor(perPage / 3))),
       ]);
       if (pb.length > 0) sourcesUsed.push('pixabay');
       if (wh.length > 0) sourcesUsed.push('wallhaven');
-      collected = interleaveAndShuffle(pb, wh);
+      if (pin.length > 0) sourcesUsed.push('Pinterest');
+      collected = interleaveAndShuffle(pb, pin, wh);
       if (collected.length === 0) {
         const px = await fetchPexels(perPage);
         if (px.length > 0) {
@@ -380,14 +402,16 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         }
       }
     } else if (isAes) {
-      const half = Math.ceil(perPage / 2);
-      const [uns, px] = await Promise.all([
-        fetchUnsplash(half),
-        fetchPexels(half),
+      const chunk = Math.ceil(perPage / 3);
+      const [uns, px, pin] = await Promise.all([
+        fetchUnsplash(chunk),
+        fetchPexels(chunk),
+        fetchPinterest(chunk),
       ]);
       if (uns.length > 0) sourcesUsed.push('unsplash');
       if (px.length > 0) sourcesUsed.push('pexels');
-      collected = interleaveAndShuffle(uns, px);
+      if (pin.length > 0) sourcesUsed.push('Pinterest');
+      collected = interleaveAndShuffle(uns, pin, px);
       if (collected.length === 0) {
         const pb = await fetchPixabay(perPage, false);
         if (pb.length > 0) {
@@ -396,18 +420,20 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         }
       }
     } else {
-      const quarter = Math.ceil(perPage / 2);
-      const [px, uns, pb, wh] = await Promise.all([
+      const quarter = Math.ceil(perPage / 3);
+      const [px, uns, pb, wh, pin] = await Promise.all([
         fetchPexels(quarter),
         fetchUnsplash(quarter),
         fetchPixabay(quarter, false),
         fetchWallhaven(quarter),
+        fetchPinterest(quarter),
       ]);
       if (px.length > 0) sourcesUsed.push('pexels');
       if (uns.length > 0) sourcesUsed.push('unsplash');
       if (pb.length > 0) sourcesUsed.push('pixabay');
       if (wh.length > 0) sourcesUsed.push('wallhaven');
-      collected = interleaveAndShuffle(px, uns, pb, wh);
+      if (pin.length > 0) sourcesUsed.push('Pinterest');
+      collected = interleaveAndShuffle(px, pin, uns, pb, wh);
     }
 
     const legacyPhotos = collected.map((w) => ({
