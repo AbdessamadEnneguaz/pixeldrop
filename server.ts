@@ -10,8 +10,21 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // 1. Secure Server-Side 4-Source Multi-Aggregator Proxy
-  // Supports Pexels, Wallhaven, Unsplash, and Pixabay
+  // 2-minute server response cache for instant repeat/tabbed/category searches
+  const wallpapersResponseCache = new Map<string, { payload: any; expiresAt: number }>();
+
+  const fastFetch = async (url: string, init: RequestInit = {}, timeoutMs = 3200): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // 1. Secure Server-Side 5-Source Multi-Aggregator Proxy
+  // Supports Pexels, Wallhaven, Unsplash, Pixabay, and Pinterest
   app.get('/api/wallpapers', async (req, res) => {
     try {
       const rawQuery = (req.query.query as string)?.trim() || '';
@@ -23,8 +36,15 @@ async function startServer() {
       const page = Math.max(1, parseInt((req.query.page as string) || '1', 10));
       const perPage = Math.min(
         80,
-        Math.max(10, parseInt((req.query.per_page as string) || (req.query.perPage as string) || '40', 10))
+        Math.max(12, parseInt((req.query.per_page as string) || (req.query.perPage as string) || '36', 10))
       );
+
+      const cacheKey = `${rawQuery.toLowerCase()}|${category.toLowerCase()}|${orientationParam}|${color}|${size}|${sourceParam}|${page}|${perPage}`;
+      const cachedHit = wallpapersResponseCache.get(cacheKey);
+      if (cachedHit && Date.now() < cachedHit.expiresAt) {
+        res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
+        return res.json(cachedHit.payload);
+      }
 
       const qLower = rawQuery.toLowerCase();
       const cLower = category.toLowerCase();
@@ -92,7 +112,7 @@ async function startServer() {
           const url = `https://wallhaven.cc/api/v1/search?${keyParam}q=${encodeURIComponent(
             wQuery
           )}&purity=100&sorting=random${ratioParam}&page=${p}`;
-          const resp = await fetch(url, {
+          const resp = await fastFetch(url, {
             headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' },
           });
           if (!resp.ok) return [];
@@ -152,7 +172,7 @@ async function startServer() {
           const url = `https://pixabay.com/api/?key=${encodeURIComponent(
             pbKey
           )}&q=${encodeURIComponent(pbQuery)}&image_type=${imgType}&orientation=${pbOrientation}&safesearch=true&page=${p}&per_page=${limit}`;
-          const resp = await fetch(url);
+          const resp = await fastFetch(url);
           if (!resp.ok) return [];
           const data: any = await resp.json();
           return (data.hits || []).map((hit: any) => {
@@ -213,7 +233,7 @@ async function startServer() {
             : `https://api.unsplash.com/photos?client_id=${encodeURIComponent(
                 unsKey
               )}&page=${p}&per_page=${count}&order_by=popular`;
-          const resp = await fetch(url, { headers: { 'Accept-Version': 'v1' } });
+          const resp = await fastFetch(url, { headers: { 'Accept-Version': 'v1' } });
           if (!resp.ok) return [];
           const data: any = await resp.json();
           const items = Array.isArray(data) ? data : data.results || [];
@@ -283,7 +303,7 @@ async function startServer() {
           } else {
             url = `https://api.pexels.com/v1/curated?page=${p}&per_page=${count}`;
           }
-          const resp = await fetch(url, { headers: { Authorization: pxKey } });
+          const resp = await fastFetch(url, { headers: { Authorization: pxKey } });
           if (!resp.ok) return [];
           const data: any = await resp.json();
           return (data.photos || []).map((photo: any) => {
@@ -326,91 +346,88 @@ async function startServer() {
         }
       };
 
-      const fetchPinterest = (q: string, p: number, count: number) =>
+      const fetchPinterest = (q: string, p: number, count: number, fastRssOnly = true) =>
         fetchPinterestWallpapers({
           query: q,
           category,
           orientation: orientationParam,
           page: p,
           perPage: count,
+          fastRssOnly,
         });
 
       let wallpapers: any[] = [];
       const sourcesUsed: string[] = [];
 
       const hasAdvancedPexelsFilter = Boolean((color && color !== 'all') || (size && size !== 'all'));
+      const largeChunk = Math.max(14, Math.ceil(perPage / 2));
+      const pinChunk = Math.max(12, Math.ceil(perPage / 3));
 
       if (sourceParam === 'pinterest') {
-        const pin = await fetchPinterest(rawQuery, page, perPage);
+        const pin = await fetchPinterest(rawQuery, page, perPage, false);
         if (pin.length > 0) sourcesUsed.push('Pinterest');
         wallpapers = pin;
       } else if (hasAdvancedPexelsFilter) {
-        // Direct query to Pexels with exact Pexels API color and size parameters
-        const px = await fetchPexels(rawQuery, page, perPage);
-        if (px.length > 0) {
-          sourcesUsed.push('pexels');
-          wallpapers = px;
-        }
+        const [px, pin] = await Promise.all([
+          fetchPexels(rawQuery, page, perPage),
+          fetchPinterest(rawQuery, page, Math.min(12, pinChunk), true),
+        ]);
+        if (px.length > 0) sourcesUsed.push('pexels');
+        if (pin.length > 0) sourcesUsed.push('Pinterest');
+        wallpapers = interleaveAndShuffle([px, pin]);
       } else if (isWallhaven) {
         const [wh, pb, pin] = await Promise.all([
           fetchWallhaven(rawQuery, page, perPage),
-          fetchPixabay(rawQuery, page, Math.floor(perPage / 2), true),
-          fetchPinterest(rawQuery, page, Math.max(6, Math.floor(perPage / 3))),
+          fetchPixabay(rawQuery, page, largeChunk, true),
+          fetchPinterest(rawQuery, page, pinChunk, true),
         ]);
         if (wh.length > 0) sourcesUsed.push('wallhaven');
         if (pb.length > 0) sourcesUsed.push('pixabay');
         if (pin.length > 0) sourcesUsed.push('Pinterest');
         wallpapers = interleaveAndShuffle([wh, pin, pb]);
-        if (wallpapers.length === 0) {
-          const px = await fetchPexels(rawQuery, page, perPage);
+        if (wallpapers.length < 18) {
+          const px = await fetchPexels(rawQuery, page, largeChunk);
           if (px.length > 0) {
             sourcesUsed.push('pexels');
-            wallpapers = px;
+            wallpapers = interleaveAndShuffle([wallpapers, px]);
           }
         }
       } else if (isPixabayIllustration) {
         const [pb, wh, pin] = await Promise.all([
           fetchPixabay(rawQuery, page, perPage, true),
-          fetchWallhaven(rawQuery, page, Math.floor(perPage / 2)),
-          fetchPinterest(rawQuery, page, Math.max(6, Math.floor(perPage / 3))),
+          fetchWallhaven(rawQuery, page, largeChunk),
+          fetchPinterest(rawQuery, page, pinChunk, true),
         ]);
         if (pb.length > 0) sourcesUsed.push('pixabay');
         if (wh.length > 0) sourcesUsed.push('wallhaven');
         if (pin.length > 0) sourcesUsed.push('Pinterest');
         wallpapers = interleaveAndShuffle([pb, pin, wh]);
-        if (wallpapers.length === 0) {
-          const px = await fetchPexels(rawQuery, page, perPage);
+        if (wallpapers.length < 18) {
+          const px = await fetchPexels(rawQuery, page, largeChunk);
           if (px.length > 0) {
             sourcesUsed.push('pexels');
-            wallpapers = px;
+            wallpapers = interleaveAndShuffle([wallpapers, px]);
           }
         }
       } else if (isAesthetic) {
-        const chunk = Math.ceil(perPage / 3);
-        const [uns, px, pin] = await Promise.all([
-          fetchUnsplash(rawQuery, page, chunk),
-          fetchPexels(rawQuery, page, chunk),
-          fetchPinterest(rawQuery, page, chunk),
+        const [uns, px, pin, pb] = await Promise.all([
+          fetchUnsplash(rawQuery, page, largeChunk),
+          fetchPexels(rawQuery, page, largeChunk),
+          fetchPinterest(rawQuery, page, pinChunk, true),
+          fetchPixabay(rawQuery, page, Math.max(12, Math.floor(perPage / 3)), false),
         ]);
         if (uns.length > 0) sourcesUsed.push('unsplash');
         if (px.length > 0) sourcesUsed.push('pexels');
         if (pin.length > 0) sourcesUsed.push('Pinterest');
-        wallpapers = interleaveAndShuffle([uns, pin, px]);
-        if (wallpapers.length === 0) {
-          const pb = await fetchPixabay(rawQuery, page, perPage, false);
-          if (pb.length > 0) {
-            sourcesUsed.push('pixabay');
-            wallpapers = pb;
-          }
-        }
+        if (pb.length > 0) sourcesUsed.push('pixabay');
+        wallpapers = interleaveAndShuffle([uns, pin, px, pb]);
       } else {
-        const quarter = Math.ceil(perPage / 3);
         const [px, uns, pb, wh, pin] = await Promise.all([
-          fetchPexels(rawQuery, page, quarter),
-          fetchUnsplash(rawQuery, page, quarter),
-          fetchPixabay(rawQuery, page, quarter, false),
-          fetchWallhaven(rawQuery, page, quarter),
-          fetchPinterest(rawQuery, page, quarter),
+          fetchPexels(rawQuery, page, largeChunk),
+          fetchUnsplash(rawQuery, page, largeChunk),
+          fetchPixabay(rawQuery, page, largeChunk, false),
+          fetchWallhaven(rawQuery, page, largeChunk),
+          fetchPinterest(rawQuery, page, pinChunk, true),
         ]);
         if (px.length > 0) sourcesUsed.push('pexels');
         if (uns.length > 0) sourcesUsed.push('unsplash');
@@ -420,15 +437,22 @@ async function startServer() {
         wallpapers = interleaveAndShuffle([px, pin, uns, pb, wh]);
       }
 
-      // Filter out any malformed records missing a valid image URL
-      wallpapers = wallpapers.filter(
-        (w: any) =>
-          w &&
-          typeof w.url === 'string' &&
-          w.url.startsWith('http') &&
-          typeof w.thumbnail === 'string' &&
-          w.thumbnail.startsWith('http')
-      );
+      // Deduplicate and filter out any malformed records missing a valid image URL
+      const seenUrls = new Set<string>();
+      wallpapers = wallpapers.filter((w: any) => {
+        if (
+          !w ||
+          typeof w.url !== 'string' ||
+          !w.url.startsWith('http') ||
+          typeof w.thumbnail !== 'string' ||
+          !w.thumbnail.startsWith('http') ||
+          seenUrls.has(w.url)
+        ) {
+          return false;
+        }
+        seenUrls.add(w.url);
+        return true;
+      });
 
       const legacyPhotos = wallpapers.map((w: any) => ({
         id: w.id,
@@ -442,16 +466,29 @@ async function startServer() {
         alt: w.title,
       }));
 
-      res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
-      return res.json({
+      const payload = {
         page,
         per_page: perPage,
         total_results: Math.max(wallpapers.length * 25, 250),
-        source: 'pixeldrop',
-        sources_used: ['pixeldrop'],
+        source: sourcesUsed.length === 1 ? sourcesUsed[0] : sourcesUsed.length > 1 ? 'multi' : 'pixeldrop',
+        sources_used: sourcesUsed.length > 0 ? sourcesUsed : ['pixeldrop'],
         wallpapers,
         photos: legacyPhotos,
-      });
+      };
+
+      if (wallpapers.length > 0) {
+        if (wallpapersResponseCache.size > 150) {
+          const oldestKey = wallpapersResponseCache.keys().next().value;
+          if (oldestKey) wallpapersResponseCache.delete(oldestKey);
+        }
+        wallpapersResponseCache.set(cacheKey, {
+          payload,
+          expiresAt: Date.now() + 2 * 60 * 1000,
+        });
+      }
+
+      res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
+      return res.json(payload);
     } catch (err) {
       console.error('Express proxy error for /api/wallpapers:', err);
       return res.status(500).json({

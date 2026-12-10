@@ -1,24 +1,21 @@
-# PixelDrop - Ultra HD & 4K Wallpapers / Fond d'écran 4K Gratuit
-# Robots.txt for Search Engines and SEO Crawlers
+# PixelDrop - Free 4K & Ultra HD Wallpapers for Mobile, PC & Tablet
+# Robots.txt for Googlebot, Bingbot, and Image Search Crawlers
 
 User-agent: *
 Allow: /
-Allow: /?category=cyberpunk
-Allow: /?category=nature
-Allow: /?category=minimalist
-Allow: /?category=anime
-Allow: /?category=amoled
-Allow: /?category=cars
-Allow: /?category=dark
-Allow: /?category=tech
-Allow: /?category=space
-Allow: /gradient
-Allow: /privacy
-Allow: /articles
+Allow: /?category=
+Allow: /?source=pinterest
+Allow: /?orientation=
+Allow: /?query=
+Allow: /icon-512.jpg
+Allow: /apple-touch-icon.jpg
 Allow: /google38525e8d8e7f1155.html
 
-# Disallow internal state manipulation endpoints
-Disallow: /api/private/
+User-agent: Googlebot-Image
+Allow: /
 
-# Sitemap index
-Sitemap: https://pixeldrop.app/sitemap.xml
+# Disallow internal proxy & download endpoints from search indexing
+Disallow: /api/
+
+# Canonical Sitemap
+Sitemap: https://pixeldrop-orcin.vercel.app/sitemap.xml

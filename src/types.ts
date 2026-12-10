@@ -17,6 +17,10 @@ export type WallpaperCategory =
 
 export type WallpaperOrientation = 'all' | 'landscape' | 'portrait' | 'square';
 
+export type DetectedDeviceType = 'phone' | 'tablet' | 'desktop';
+
+export type DeviceMode = 'all' | 'desktop' | 'phone' | 'tablet';
+
 export type WallpaperSourceFilter = 'all' | 'pinterest';
 
 // Pexels API Color Parameter Palette options (supported officially by Pexels API search endpoint)

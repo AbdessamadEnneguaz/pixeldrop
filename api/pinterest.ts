@@ -269,8 +269,9 @@ const CATEGORY_TO_PINTEREST_QUERY: Record<string, string> = {
 
 let cachedSession: { cookieStr: string; csrfToken: string; expiresAt: number } | null = null;
 const bookmarkCache = new Map<string, { bookmark: string; ts: number }>();
+const rssXmlCache = new Map<string, { xml: string; expiresAt: number }>();
 
-async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 4200): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 7500): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -376,7 +377,7 @@ function selectBoardsForQuery(query: string, category: string, page: number): Bo
     selected = [...selected.slice(shift), ...selected.slice(0, shift)];
   }
 
-  return selected.slice(0, 5);
+  return selected.slice(0, 3);
 }
 
 async function getPinterestSession(): Promise<{ cookieStr: string; csrfToken: string }> {
@@ -394,11 +395,11 @@ async function getPinterestSession(): Promise<{ cookieStr: string; csrfToken: st
         'Accept-Language': 'en-US,en;q=0.9',
       },
     },
-    3000
+    6000
   );
 
   if (!resp.ok) {
-    console.error(`[Pinterest Session] Bootstrap HTTP ${resp.status} ${resp.statusText}`);
+    console.warn(`[Pinterest Session] Bootstrap HTTP ${resp.status} ${resp.statusText}`);
     return { cookieStr: '', csrfToken: '' };
   }
 
@@ -416,7 +417,6 @@ async function getPinterestSession(): Promise<{ cookieStr: string; csrfToken: st
   const csrfToken = csrfMatch ? csrfMatch[1] : '';
 
   if (!csrfToken) {
-    console.error('[Pinterest Session] Bootstrap succeeded but csrftoken cookie was missing');
     return { cookieStr: '', csrfToken: '' };
   }
 
@@ -507,27 +507,36 @@ async function fetchViaPublicBoardsRss(
   const settled = await Promise.allSettled(
     boards.map(async (board) => {
       try {
-        const resp = await fetchWithTimeout(
-          board.url,
-          {
-            headers: {
-              'User-Agent': DESKTOP_UA,
-              Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
-              'Accept-Language': 'en-US,en;q=0.9',
-              Referer: 'https://www.pinterest.com/',
+        let xml = '';
+        const cached = rssXmlCache.get(board.url);
+        if (cached && Date.now() < cached.expiresAt) {
+          xml = cached.xml;
+        } else {
+          const resp = await fetchWithTimeout(
+            board.url,
+            {
+              headers: {
+                'User-Agent': DESKTOP_UA,
+                Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                Referer: 'https://www.pinterest.com/',
+              },
             },
-          },
-          4200
-        );
+            7500
+          );
 
-        if (!resp.ok) {
-          console.error(`[Pinterest RSS] ${board.url} failed HTTP ${resp.status} ${resp.statusText}`);
-          return [] as Array<{ item: PinterestWallpaperItem; matchScore: number }>;
+          if (!resp.ok) {
+            console.warn(`[Pinterest RSS] ${board.url} HTTP ${resp.status} ${resp.statusText}`);
+            return [] as Array<{ item: PinterestWallpaperItem; matchScore: number }>;
+          }
+
+          xml = await resp.text();
+          if (xml && xml.includes('<item>')) {
+            rssXmlCache.set(board.url, { xml, expiresAt: Date.now() + 10 * 60 * 1000 });
+          }
         }
 
-        const xml = await resp.text();
         if (!xml || !xml.includes('<item>')) {
-          console.error(`[Pinterest RSS] ${board.url} returned empty/non-RSS body`);
           return [] as Array<{ item: PinterestWallpaperItem; matchScore: number }>;
         }
 
@@ -621,7 +630,10 @@ async function fetchViaPublicBoardsRss(
 
         return parsed;
       } catch (err: any) {
-        console.error(`[Pinterest RSS] ${board.url} error:`, err?.name || err?.message || err);
+        const reason = err?.name || err?.message || err;
+        if (reason !== 'AbortError') {
+          console.warn(`[Pinterest RSS] ${board.url} fallback:`, reason);
+        }
         return [] as Array<{ item: PinterestWallpaperItem; matchScore: number }>;
       }
     })
@@ -704,11 +716,11 @@ async function fetchViaBaseSearchResource(
           Cookie: cookieStr,
         },
       },
-      3200
+      6000
     );
 
     if (!resp.ok) {
-      console.error(
+      console.warn(
         `[Pinterest BaseSearchResource] HTTP ${resp.status} ${resp.statusText} for query="${searchTerm}"`
       );
       if (resp.status === 401 || resp.status === 403 || resp.status === 429) {
@@ -733,7 +745,10 @@ async function fetchViaBaseSearchResource(
     }
     return items;
   } catch (err: any) {
-    console.error('[Pinterest BaseSearchResource] Exception:', err?.name || err?.message || err);
+    const reason = err?.name || err?.message || err;
+    if (reason !== 'AbortError') {
+      console.warn('[Pinterest BaseSearchResource] Fallback:', reason);
+    }
     return [];
   }
 }

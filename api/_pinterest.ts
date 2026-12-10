@@ -51,6 +51,7 @@ export interface PinterestFetchOptions {
   orientation?: string;
   page?: number;
   perPage?: number;
+  fastRssOnly?: boolean;
 }
 
 interface BoardEntry {
@@ -289,11 +290,13 @@ const CATEGORY_TO_PINTEREST_QUERY: Record<string, string> = {
 let cachedSession: { cookieStr: string; csrfToken: string; expiresAt: number } | null = null;
 // Bookmark pagination cache keyed by normalized query + page
 const bookmarkCache = new Map<string, { bookmark: string; ts: number }>();
+// 10-minute in-memory cache of RSS XML per board URL to prevent redundant outbound fetches
+const rssXmlCache = new Map<string, { xml: string; expiresAt: number }>();
 
 async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
-  timeoutMs = 4500
+  timeoutMs = 7500
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -407,7 +410,7 @@ function selectBoardsForQuery(query: string, category: string, page: number): Bo
     selected = [...selected.slice(shift), ...selected.slice(0, shift)];
   }
 
-  return selected.slice(0, 5);
+  return selected.slice(0, 3);
 }
 
 async function getPinterestSession(): Promise<{ cookieStr: string; csrfToken: string }> {
@@ -425,11 +428,11 @@ async function getPinterestSession(): Promise<{ cookieStr: string; csrfToken: st
         'Accept-Language': 'en-US,en;q=0.9',
       },
     },
-    3200
+    6000
   );
 
   if (!resp.ok) {
-    console.error(`[Pinterest Session] Bootstrap HTTP ${resp.status} ${resp.statusText}`);
+    console.warn(`[Pinterest Session] Bootstrap HTTP ${resp.status} ${resp.statusText}`);
     return { cookieStr: '', csrfToken: '' };
   }
 
@@ -540,7 +543,8 @@ async function fetchViaPublicBoardsRss(
   boards: BoardEntry[],
   category: string,
   query: string,
-  page: number
+  page: number,
+  timeoutMs = 7000
 ): Promise<PinterestWallpaperItem[]> {
   const tokens = query
     .toLowerCase()
@@ -550,27 +554,36 @@ async function fetchViaPublicBoardsRss(
   const settled = await Promise.allSettled(
     boards.map(async (board) => {
       try {
-        const resp = await fetchWithTimeout(
-          board.url,
-          {
-            headers: {
-              'User-Agent': DESKTOP_UA,
-              Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
-              'Accept-Language': 'en-US,en;q=0.9',
-              Referer: 'https://www.pinterest.com/',
+        let xml = '';
+        const cached = rssXmlCache.get(board.url);
+        if (cached && Date.now() < cached.expiresAt) {
+          xml = cached.xml;
+        } else {
+          const resp = await fetchWithTimeout(
+            board.url,
+            {
+              headers: {
+                'User-Agent': DESKTOP_UA,
+                Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                Referer: 'https://www.pinterest.com/',
+              },
             },
-          },
-          4200
-        );
+            timeoutMs
+          );
 
-        if (!resp.ok) {
-          console.error(`[Pinterest RSS] ${board.url} failed HTTP ${resp.status} ${resp.statusText}`);
-          return [] as Array<{ item: PinterestWallpaperItem; matchScore: number }>;
+          if (!resp.ok) {
+            console.warn(`[Pinterest RSS] ${board.url} HTTP ${resp.status} ${resp.statusText}`);
+            return [] as Array<{ item: PinterestWallpaperItem; matchScore: number }>;
+          }
+
+          xml = await resp.text();
+          if (xml && xml.includes('<item>')) {
+            rssXmlCache.set(board.url, { xml, expiresAt: Date.now() + 10 * 60 * 1000 });
+          }
         }
 
-        const xml = await resp.text();
         if (!xml || !xml.includes('<item>')) {
-          console.error(`[Pinterest RSS] ${board.url} returned empty/non-RSS body (${xml.length} bytes)`);
           return [] as Array<{ item: PinterestWallpaperItem; matchScore: number }>;
         }
 
@@ -665,7 +678,10 @@ async function fetchViaPublicBoardsRss(
 
         return parsed;
       } catch (err: any) {
-        console.error(`[Pinterest RSS] ${board.url} error:`, err?.name || err?.message || err);
+        const reason = err?.name || err?.message || err;
+        if (reason !== 'AbortError') {
+          console.warn(`[Pinterest RSS] ${board.url} fallback:`, reason);
+        }
         return [] as Array<{ item: PinterestWallpaperItem; matchScore: number }>;
       }
     })
@@ -760,7 +776,7 @@ async function fetchViaBaseSearchResource(
     );
 
     if (!resp.ok) {
-      console.error(
+      console.warn(
         `[Pinterest BaseSearchResource] HTTP ${resp.status} ${resp.statusText} for query="${searchTerm}"`
       );
       if (resp.status === 401 || resp.status === 403 || resp.status === 429) {
@@ -777,7 +793,6 @@ async function fetchViaBaseSearchResource(
 
     const results = json?.resource_response?.data?.results;
     if (!Array.isArray(results)) {
-      console.error('[Pinterest BaseSearchResource] Unexpected response shape (missing data.results)');
       return [];
     }
 
@@ -788,7 +803,10 @@ async function fetchViaBaseSearchResource(
     }
     return items;
   } catch (err: any) {
-    console.error('[Pinterest BaseSearchResource] Exception:', err?.name || err?.message || err);
+    const reason = err?.name || err?.message || err;
+    if (reason !== 'AbortError') {
+      console.warn('[Pinterest BaseSearchResource] Fallback:', reason);
+    }
     return [];
   }
 }
@@ -938,36 +956,46 @@ export async function fetchPinterestWallpapers(
 
   const targetBoards = selectBoardsForQuery(rawQuery || category, category, page);
 
-  // Run RSS boards and BaseSearchResource simultaneously so Vercel never waits on sequential blocks
-  const [rssItems, searchItems] = await Promise.all([
-    fetchViaPublicBoardsRss(targetBoards, category, rawQuery, page),
-    fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.7)),
-  ]);
-
   const seen = new Set<string>();
   let collected: PinterestWallpaperItem[] = [];
 
-  if (searchItems.length > 0 && rssItems.length > 0) {
-    // Interleave BaseSearchResource exact pins + RSS pins cleanly
-    const maxLen = Math.max(searchItems.length, rssItems.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (i < searchItems.length && !seen.has(searchItems[i].fullUrl)) {
-        seen.add(searchItems[i].fullUrl);
-        collected.push(searchItems[i]);
-      }
-      if (i < rssItems.length && !seen.has(rssItems[i].fullUrl)) {
-        seen.add(rssItems[i].fullUrl);
-        collected.push(rssItems[i]);
-      }
+  if (opts.fastRssOnly) {
+    // Fast RSS-first path for unified /api/wallpapers searches (avoids slow HTML CSRF bootstrap round-trip)
+    const rssItems = await fetchViaPublicBoardsRss(targetBoards, category, rawQuery, page, 3500);
+    if (rssItems.length > 0) {
+      collected = rssItems;
+    } else {
+      collected = await fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.7));
     }
-  } else if (rssItems.length > 0) {
-    collected = rssItems;
-  } else if (searchItems.length > 0) {
-    collected = searchItems;
   } else {
-    // Last-resort HTML scrape if both RSS and JSON API failed
-    console.warn('[Pinterest] Both RSS and BaseSearchResource returned 0 items; attempting HTML fallback.');
-    collected = await fetchViaSearchHtmlPwsData(effectiveQuery, category);
+    // Run RSS boards and BaseSearchResource simultaneously so Vercel never waits on sequential blocks
+    const [rssItems, searchItems] = await Promise.all([
+      fetchViaPublicBoardsRss(targetBoards, category, rawQuery, page),
+      fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.7)),
+    ]);
+
+    if (searchItems.length > 0 && rssItems.length > 0) {
+      // Interleave BaseSearchResource exact pins + RSS pins cleanly
+      const maxLen = Math.max(searchItems.length, rssItems.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (i < searchItems.length && !seen.has(searchItems[i].fullUrl)) {
+          seen.add(searchItems[i].fullUrl);
+          collected.push(searchItems[i]);
+        }
+        if (i < rssItems.length && !seen.has(rssItems[i].fullUrl)) {
+          seen.add(rssItems[i].fullUrl);
+          collected.push(rssItems[i]);
+        }
+      }
+    } else if (rssItems.length > 0) {
+      collected = rssItems;
+    } else if (searchItems.length > 0) {
+      collected = searchItems;
+    } else {
+      // Last-resort HTML scrape if both RSS and JSON API failed
+      console.warn('[Pinterest] Both RSS and BaseSearchResource returned 0 items; attempting HTML fallback.');
+      collected = await fetchViaSearchHtmlPwsData(effectiveQuery, category);
+    }
   }
 
   // Respect requested orientation when dimensions are explicitly known

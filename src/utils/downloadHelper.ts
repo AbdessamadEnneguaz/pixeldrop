@@ -1,22 +1,55 @@
-import { Wallpaper, DownloadResolution } from '../types';
+import { Wallpaper, DownloadResolution, DetectedDeviceType, DeviceMode } from '../types';
 
 const MOBILE_MAX_DIMENSION = 1920; // Safe for all Android WallpaperManager / GPU textures & iOS Safari canvas limits
+
+/**
+ * Automatically detects whether the visitor is using a Phone, Tablet, or PC/Desktop.
+ */
+export function detectDeviceType(): DetectedDeviceType {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return 'desktop';
+  const ua = navigator.userAgent || '';
+  const width = window.innerWidth || screen?.width || 1280;
+  const maxTouchPoints = navigator.maxTouchPoints || 0;
+
+  // Explicit iPad / Android tablet detection (including iPadOS Safari reporting Macintosh + multi-touch)
+  const isIpad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && maxTouchPoints > 1);
+  const isAndroidTablet = /Android/i.test(ua) && !/Mobile/i.test(ua);
+  const isGenericTablet = /Tablet|PlayBook|Silk|Kindle/i.test(ua);
+
+  if (isIpad || isAndroidTablet || isGenericTablet) {
+    return 'tablet';
+  }
+
+  // Smartphones
+  if (/Android.*Mobile|iPhone|iPod|BlackBerry|IEMobile|Opera Mini|Windows Phone/i.test(ua)) {
+    return 'phone';
+  }
+
+  // Fallback viewport heuristic
+  if (width < 768) return 'phone';
+  if (width >= 768 && width <= 1180 && maxTouchPoints > 0) return 'tablet';
+  return 'desktop';
+}
+
+export function getDeviceModeFromDevice(device: DetectedDeviceType): DeviceMode {
+  if (device === 'phone') return 'phone';
+  if (device === 'tablet') return 'tablet';
+  return 'desktop';
+}
 
 /**
  * Detects whether the current visitor is on a phone / small touch screen
  * where 4K/8K raw wallpapers often fail to apply or crash gallery pickers.
  */
 export function isMobileDevice(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  if (/Android.*Mobile|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
-    return true;
-  }
-  return window.matchMedia?.('(max-width: 767px)').matches ?? false;
+  return detectDeviceType() === 'phone';
 }
 
 export function getDefaultDownloadResolution(): DownloadResolution {
-  return isMobileDevice() ? 'mobile' : 'original';
+  const device = detectDeviceType();
+  if (device === 'phone') return 'mobile';
+  if (device === 'tablet') return 'tablet';
+  return 'original';
 }
 
 /**

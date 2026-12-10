@@ -162,7 +162,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
         },
         {
           root: null,
-          rootMargin: '500px 0px',
+          rootMargin: '900px 0px',
           threshold: 0,
         }
       );
@@ -173,7 +173,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
       setShowBackToTop(window.scrollY > 520);
       if (hasMore && !loadingLockRef.current && sentinelRef.current) {
         const rect = sentinelRef.current.getBoundingClientRect();
-        if (rect.top <= window.innerHeight + 480) {
+        if (rect.top <= window.innerHeight + 800) {
           triggerLoadMore();
         }
       }
@@ -190,7 +190,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
   useEffect(() => {
     if (!isLoadingMore && hasMore && sentinelRef.current) {
       const rect = sentinelRef.current.getBoundingClientRect();
-      if (rect.top <= window.innerHeight + 400 && !loadingLockRef.current) {
+      if (rect.top <= window.innerHeight + 750 && !loadingLockRef.current) {
         triggerLoadMore();
       }
     }

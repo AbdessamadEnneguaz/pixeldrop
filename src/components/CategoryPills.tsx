@@ -1,87 +1,59 @@
 import React from 'react';
-import { WallpaperCategory, WallpaperOrientation, WallpaperSourceFilter } from '../types';
-import { Monitor, Smartphone, Grid, Sun, Moon, Bookmark } from 'lucide-react';
+import { WallpaperCategory, DeviceMode, DetectedDeviceType } from '../types';
+import { Monitor, Smartphone, Tablet, Grid, Sun, Moon } from 'lucide-react';
 import { ActiveTheme } from '../hooks/useSystemTheme';
 
 interface CategoryPillsProps {
   selectedCategory: WallpaperCategory;
   onSelectCategory: (category: WallpaperCategory) => void;
-  orientation: WallpaperOrientation;
-  onChangeOrientation: (orientation: WallpaperOrientation) => void;
-  sourceFilter?: WallpaperSourceFilter;
-  onChangeSourceFilter?: (source: WallpaperSourceFilter) => void;
+  deviceMode: DeviceMode;
+  detectedDevice: DetectedDeviceType;
+  onChangeDeviceMode: (mode: DeviceMode) => void;
   totalCount: number;
   resolvedTheme?: ActiveTheme;
   onToggleTheme?: () => void;
 }
 
+const DEVICE_LABELS: Record<DetectedDeviceType, string> = {
+  phone: 'Phone Detected',
+  tablet: 'Tablet Detected',
+  desktop: 'PC Detected',
+};
+
 export const CategoryPills: React.FC<CategoryPillsProps> = ({
-  orientation,
-  onChangeOrientation,
-  sourceFilter = 'all',
-  onChangeSourceFilter,
+  deviceMode,
+  detectedDevice,
+  onChangeDeviceMode,
   totalCount,
   resolvedTheme = 'light',
   onToggleTheme,
 }) => {
   return (
     <div className="w-full flex flex-wrap items-center justify-between gap-3 pt-1 pb-3 border-b border-[#c9b086]/70 dark:border-[#38281a] text-xs">
-      {/* Left side: Clean Unboxed Tabular Count */}
+      {/* Left side: Clean Unboxed Tabular Count + Auto-Detected Device */}
       <div className="flex items-center gap-2 text-[#5e432c] dark:text-[#b59d7d] font-medium">
         <span className="font-semibold text-[#24160b] dark:text-[#f5ead6] font-western-mono">
           {totalCount > 0 ? `${totalCount.toLocaleString()} Wallpapers` : 'Wallpapers'}
         </span>
         <span aria-hidden="true">·</span>
-        <span className="hidden sm:inline font-western-mono text-[11px]">
-          {sourceFilter === 'pinterest' ? 'Pinterest Feed' : '4K & Ultra HD'}
+        <span className="font-western-mono text-[11px] text-[#8f341b] dark:text-[#d49a3a]">
+          {DEVICE_LABELS[detectedDevice]}
         </span>
       </div>
 
-      {/* Right side: Source Filter Tabs + Orientation Segmented Controls + Theme Switch */}
+      {/* Right side: Device Screen Format Controls (All | Desktop | Phone | Tablet) + Theme Switch */}
       <div className="flex flex-wrap items-center gap-2">
-        {onChangeSourceFilter && (
-          <div
-            role="group"
-            aria-label="Wallpaper source filter"
-            className="flex items-center gap-1.5 bg-[#e8d6b6] dark:bg-[#1d150e] p-1 rounded-xl border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-xs"
-          >
-            <button
-              id="btn-source-all"
-              type="button"
-              onClick={() => onChangeSourceFilter('all')}
-              className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
-                sourceFilter === 'all'
-                  ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
-                  : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
-              }`}
-              title="Browse all integrated sources"
-            >
-              <span>All Sources</span>
-            </button>
-
-            <button
-              id="btn-source-pinterest"
-              type="button"
-              onClick={() => onChangeSourceFilter('pinterest')}
-              className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
-                sourceFilter === 'pinterest'
-                  ? 'bg-[#8f341b] text-[#fffaf0] border-[#6e2410] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
-                  : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
-              }`}
-              title="Browse curated wallpapers from Pinterest"
-            >
-              <Bookmark className="w-3.5 h-3.5" />
-              <span>Pinterest</span>
-            </button>
-          </div>
-        )}
-
-        <div className="flex items-center gap-1.5 bg-[#e8d6b6] dark:bg-[#1d150e] p-1 rounded-xl border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-xs">
+        <div
+          role="group"
+          aria-label="Screen and device format filter"
+          className="flex items-center gap-1 bg-[#e8d6b6] dark:bg-[#1d150e] p-1 rounded-xl border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-xs"
+        >
           <button
+            id="btn-device-all"
             type="button"
-            onClick={() => onChangeOrientation('all')}
-            className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
-              orientation === 'all'
+            onClick={() => onChangeDeviceMode('all')}
+            className={`western-btn-frame px-2.5 sm:px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
+              deviceMode === 'all'
                 ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
                 : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
             }`}
@@ -92,31 +64,48 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
           </button>
 
           <button
+            id="btn-device-desktop"
             type="button"
-            onClick={() => onChangeOrientation('landscape')}
-            className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
-              orientation === 'landscape'
+            onClick={() => onChangeDeviceMode('desktop')}
+            className={`western-btn-frame px-2.5 sm:px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
+              deviceMode === 'desktop'
                 ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
                 : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
             }`}
-            title="Desktop 16:9 Widescreen"
+            title="PC & Desktop 16:9 4K Wallpapers"
           >
             <Monitor className="w-3.5 h-3.5" />
-            <span>Desktop</span>
+            <span>PC</span>
           </button>
 
           <button
+            id="btn-device-phone"
             type="button"
-            onClick={() => onChangeOrientation('portrait')}
-            className={`western-btn-frame px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
-              orientation === 'portrait'
+            onClick={() => onChangeDeviceMode('phone')}
+            className={`western-btn-frame px-2.5 sm:px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
+              deviceMode === 'phone'
                 ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
                 : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
             }`}
-            title="Phone 9:16 Portrait"
+            title="Phone 9:16 Portrait Wallpapers"
           >
             <Smartphone className="w-3.5 h-3.5" />
             <span>Phone</span>
+          </button>
+
+          <button
+            id="btn-device-tablet"
+            type="button"
+            onClick={() => onChangeDeviceMode('tablet')}
+            className={`western-btn-frame px-2.5 sm:px-3 py-1.5 rounded-lg font-medium cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
+              deviceMode === 'tablet'
+                ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
+                : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
+            }`}
+            title="Tablet & iPad Retina Wallpapers"
+          >
+            <Tablet className="w-3.5 h-3.5" />
+            <span>Tablet</span>
           </button>
         </div>
 

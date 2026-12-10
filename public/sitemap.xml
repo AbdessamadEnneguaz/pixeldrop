@@ -1,190 +1,155 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
-  <!-- 1. Homepage EN & FR -->
+  <!-- Homepage (English, French, Arabic & Default) -->
   <url>
-    <loc>https://pixeldrop.app/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://pixeldrop.app/?lang=en" />
-    <xhtml:link rel="alternate" hreflang="fr" href="https://pixeldrop.app/?lang=fr" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://pixeldrop.app/" />
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pixeldrop-orcin.vercel.app/?lang=en" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://pixeldrop-orcin.vercel.app/?lang=fr" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://pixeldrop-orcin.vercel.app/?lang=ar" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pixeldrop-orcin.vercel.app/" />
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
 
-  <!-- 2. CSS Gradient Studio Tool -->
+  <!-- Dedicated Pinterest Aesthetic Wallpapers Feed -->
   <url>
-    <loc>https://pixeldrop.app/gradient</loc>
-    <lastmod>2026-09-21</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
+    <loc>https://pixeldrop-orcin.vercel.app/?source=pinterest</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
   </url>
 
-  <!-- 3. SEO Knowledge Hub & Guides ("Ma9alat") -->
+  <!-- Device Orientation Collections -->
   <url>
-    <loc>https://pixeldrop.app/?tab=articles</loc>
-    <lastmod>2026-09-21</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?orientation=portrait</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.95</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/articles/meilleurs-fonds-decran-4k-guide</loc>
-    <lastmod>2026-09-21</lastmod>
-    <changefreq>weekly</changefreq>
     <priority>0.92</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/articles/amoled-oled-fonds-decran-batterie</loc>
-    <lastmod>2026-09-21</lastmod>
-    <changefreq>weekly</changefreq>
+    <loc>https://pixeldrop-orcin.vercel.app/?orientation=landscape</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
     <priority>0.92</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/articles/tendances-aesthetic-cyberpunk-anime-wallpapers</loc>
-    <lastmod>2026-09-21</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/articles/installer-fond-decran-4k-sans-perte-qualite</loc>
-    <lastmod>2026-09-21</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/articles/guide-resolutions-ecran-1080p-2k-4k-8k-ultrawide</loc>
-    <lastmod>2026-09-21</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.90</priority>
   </url>
 
-  <!-- Privacy & Compliance -->
+  <!-- High-Traffic Wallpaper Category Landing Pages -->
   <url>
-    <loc>https://pixeldrop.app/privacy</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.50</priority>
-  </url>
-
-  <!-- 3. Top 20 Trending Category Search Queries -->
-  <url>
-    <loc>https://pixeldrop.app/?category=cyberpunk</loc>
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=trending</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=nature</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.95</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/?category=minimalist</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.95</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/?category=fond-decran-4k</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.95</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/?category=anime</loc>
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=western</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.92</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=amoled</loc>
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=nature</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=dark</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=amoled</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=space</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.92</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=cars</loc>
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=minimalist</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=cars</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.92</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=dark</loc>
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=anime</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=abstract</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=space</loc>
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=cyberpunk</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.90</priority>
+    <priority>0.92</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=city</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.90</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/?category=tech</loc>
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=fantasy</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.88</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=abstract</loc>
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=city</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.88</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=mountains</loc>
-    <lastmod>2026-09-13</lastmod>
+    <loc>https://pixeldrop-orcin.vercel.app/?category=tech</loc>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
+    <priority>0.88</priority>
+  </url>
+
+  <!-- Popular Search Query Entry Points -->
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/?query=aesthetic+iphone+wallpaper</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=ocean</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
+    <loc>https://pixeldrop-orcin.vercel.app/?query=4k+gaming+desktop+wallpaper</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=gaming</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
+    <loc>https://pixeldrop-orcin.vercel.app/?query=dark+amoled+black+wallpaper</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=neon-tokyo</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
+    <loc>https://pixeldrop-orcin.vercel.app/?query=anime+scenery+4k</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://pixeldrop.app/?category=sunset</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
+    <loc>https://pixeldrop-orcin.vercel.app/?query=porsche+supercar+4k</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/?category=forest</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.82</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/?category=retrowave</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.82</priority>
-  </url>
-  <url>
-    <loc>https://pixeldrop.app/?category=supercars</loc>
-    <lastmod>2026-09-13</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.82</priority>
   </url>
 </urlset>

@@ -209,8 +209,12 @@ export function normalizePixabay(
 // 4. API Fetch Functions
 // ==========================================
 
+const AGGREGATOR_CACHE_TTL_MS = 3 * 60 * 1000;
+const aggregatorCache = new Map<string, { data: Wallpaper[]; expiresAt: number }>();
+
 /**
- * Fetch photos from Pexels API via secure server-side route (/api/wallpapers)
+ * Fetch wallpapers via unified server-side multi-source aggregator (/api/wallpapers)
+ * mixing Pexels, Unsplash, Wallhaven, Pixabay, and Pinterest seamlessly.
  */
 export async function fetchFromPexels(
   page: number,
@@ -220,7 +224,7 @@ export async function fetchFromPexels(
   color?: string,
   size?: string,
   orientation?: string,
-  sourceFilter: WallpaperSourceFilter = 'all'
+  _sourceFilter: WallpaperSourceFilter = 'all'
 ): Promise<Wallpaper[]> {
   const query = searchQuery.trim() || CATEGORY_SEARCH_QUERIES[category] || 'wallpaper 4k';
   const searchParams = new URLSearchParams({
@@ -239,24 +243,12 @@ export async function fetchFromPexels(
   if (orientation && orientation !== 'all') {
     searchParams.set('orientation', orientation);
   }
-  if (sourceFilter && sourceFilter !== 'all') {
-    searchParams.set('source', sourceFilter);
+
+  const targetUrl = `/api/wallpapers?${searchParams.toString()}`;
+  const cached = aggregatorCache.get(targetUrl);
+  if (cached && Date.now() < cached.expiresAt && cached.data.length > 0) {
+    return cached.data;
   }
-
-  const endpointBase = sourceFilter === 'pinterest' ? '/api/pinterest' : '/api/wallpapers';
-  const targetUrl = `${endpointBase}?${searchParams.toString()}`;
-
-  console.log(`🔍 [Multi-Proxy Search] Initiating fetch:`, {
-    targetUrl,
-    rawSearchQuery: searchQuery,
-    resolvedQuery: query,
-    category,
-    color,
-    size,
-    orientation,
-    page,
-    perPage,
-  });
 
   try {
     const res = await fetch(targetUrl);
@@ -281,9 +273,8 @@ export async function fetchFromPexels(
         isFallback: Boolean(data.fallback),
       });
 
-      // 1. If unified wallpapers array is present, return it
       if (data.wallpapers && data.wallpapers.length > 0) {
-        return data.wallpapers.map((w: any) => ({
+        const mapped = data.wallpapers.map((w: any) => ({
           id: w.id,
           url: w.fullUrl || w.url,
           thumbnail: w.thumbUrl || w.thumbnail,
@@ -309,6 +300,8 @@ export async function fetchFromPexels(
           color: w.color || w.avg_color || color || '#18181b',
           rawSrc: w.src,
         }));
+        aggregatorCache.set(targetUrl, { data: mapped, expiresAt: Date.now() + AGGREGATOR_CACHE_TTL_MS });
+        return mapped;
       }
 
       // 2. Fallback to photos array
@@ -409,7 +402,7 @@ export interface AggregatedWallpapersResult {
  */
 export async function fetchAggregatedWallpapers(
   page: number = 1,
-  perPage: number = 30,
+  perPage: number = 36,
   category: WallpaperCategory = 'all',
   searchQuery: string = '',
   color?: string,
@@ -430,7 +423,7 @@ export async function fetchAggregatedWallpapers(
       orientation,
       sourceFilter
     );
-    
+
     if (serverWallpapers && serverWallpapers.length > 0) {
       const pexelsCount = serverWallpapers.filter((w) => w.source === 'pexels').length;
       const unsplashCount = serverWallpapers.filter((w) => w.source === 'unsplash').length;
@@ -440,21 +433,12 @@ export async function fetchAggregatedWallpapers(
 
       return {
         wallpapers: serverWallpapers,
-        total: Math.max(1000, page * 30 + (serverWallpapers.length >= 10 ? 500 : 0)),
-        hasMore: serverWallpapers.length >= 8,
+        total: Math.max(1200, page * perPage + 800),
+        hasMore: serverWallpapers.length >= 4 && page < 25,
         sources: {
           pexelsCount: pexelsCount + unsplashCount + wallhavenCount + pinterestCount,
           pixabayCount,
         },
-      };
-    }
-
-    if (sourceFilter === 'pinterest') {
-      return {
-        wallpapers: [],
-        total: 0,
-        hasMore: false,
-        sources: { pexelsCount: 0, pixabayCount: 0 },
       };
     }
   } catch (err) {

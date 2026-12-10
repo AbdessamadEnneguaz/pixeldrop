@@ -60,18 +60,22 @@ export const Footer: React.FC<FooterProps> = ({
                 { id: 'western', label: 'Wild West & Frontier' },
                 { id: 'nature', label: 'Nature & Mountains' },
                 { id: 'amoled', label: 'Dark & AMOLED' },
-                { id: 'space', label: 'Deep Space' },
-                { id: 'minimalist', label: 'Minimalist' },
+                { id: 'anime', label: 'Anime & Scenery 4K' },
+                { id: 'space', label: 'Deep Space & Galaxy' },
+                { id: 'minimalist', label: 'Minimalist Aesthetic' },
                 { id: 'cars', label: 'Classic & Supercars' },
               ].map((cat) => (
                 <li key={cat.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectCategory?.(cat.id as WallpaperCategory)}
+                  <a
+                    href={`/?category=${cat.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onSelectCategory?.(cat.id as WallpaperCategory);
+                    }}
                     className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                   >
                     {cat.label}
-                  </button>
+                  </a>
                 </li>
               ))}
             </ul>
@@ -84,13 +88,24 @@ export const Footer: React.FC<FooterProps> = ({
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <button
-                  type="button"
-                  onClick={() => onSelectCategory?.('trending')}
+                <a
+                  href="/?category=trending"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onSelectCategory?.('trending');
+                  }}
                   className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  Trending Wallpapers
-                </button>
+                  Trending 4K Wallpapers
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/?source=pinterest"
+                  className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
+                >
+                  Pinterest Wallpapers Feed
+                </a>
               </li>
               <li>
                 <button

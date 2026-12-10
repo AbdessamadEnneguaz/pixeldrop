@@ -220,7 +220,10 @@ const PINTEREST_CATEGORY_GROUPS: Record<string, string[]> = {
   tech: ['cyberpunk', 'dark', 'space'],
 };
 
-async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 4000): Promise<Response> {
+const rssXmlCache = new Map<string, { xml: string; expiresAt: number }>();
+const wallpapersResponseCache = new Map<string, { payload: unknown; expiresAt: number }>();
+
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 3500): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -297,7 +300,7 @@ function pickPinterestBoards(query: string, category: string, page: number): Pin
     const shift = (page - 1) % picked.length;
     picked = [...picked.slice(shift), ...picked.slice(0, shift)];
   }
-  return picked.slice(0, 4);
+  return picked.slice(0, 3);
 }
 
 async function fetchPinterestRssWallpapers(
@@ -315,23 +318,32 @@ async function fetchPinterestRssWallpapers(
   const settled = await Promise.allSettled(
     boards.map(async (board) => {
       try {
-        const resp = await fetchWithTimeout(
-          board.url,
-          {
-            headers: {
-              'User-Agent': PINTEREST_UA,
-              Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
-              'Accept-Language': 'en-US,en;q=0.9',
-              Referer: 'https://www.pinterest.com/',
+        let xml = '';
+        const cached = rssXmlCache.get(board.url);
+        if (cached && Date.now() < cached.expiresAt) {
+          xml = cached.xml;
+        } else {
+          const resp = await fetchWithTimeout(
+            board.url,
+            {
+              headers: {
+                'User-Agent': PINTEREST_UA,
+                Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                Referer: 'https://www.pinterest.com/',
+              },
             },
-          },
-          3800
-        );
-        if (!resp.ok) {
-          console.error(`[Vercel /api/wallpapers Pinterest RSS] ${board.url} HTTP ${resp.status}`);
-          return [] as Array<{ item: UnifiedWallpaperResponseItem; score: number }>;
+            3500
+          );
+          if (!resp.ok) {
+            console.warn(`[Vercel /api/wallpapers Pinterest RSS] ${board.url} HTTP ${resp.status}`);
+            return [] as Array<{ item: UnifiedWallpaperResponseItem; score: number }>;
+          }
+          xml = await resp.text();
+          if (xml && xml.includes('<item>')) {
+            rssXmlCache.set(board.url, { xml, expiresAt: Date.now() + 10 * 60 * 1000 });
+          }
         }
-        const xml = await resp.text();
         if (!xml || !xml.includes('<item>')) return [];
 
         const list: Array<{ item: UnifiedWallpaperResponseItem; score: number }> = [];
@@ -408,7 +420,10 @@ async function fetchPinterestRssWallpapers(
         }
         return list;
       } catch (err: any) {
-        console.error(`[Vercel /api/wallpapers Pinterest RSS] ${board.url} error:`, err?.message || err);
+        const reason = err?.name || err?.message || err;
+        if (reason !== 'AbortError') {
+          console.warn(`[Vercel /api/wallpapers Pinterest RSS] ${board.url} fallback:`, reason);
+        }
         return [];
       }
     })
@@ -430,7 +445,13 @@ async function fetchPinterestRssWallpapers(
     }
   }
   if (tokens.length > 0) merged.sort((a, b) => b.score - a.score);
-  return merged.map((x) => x.item).slice(0, perPage);
+  const ordered = merged.map((x) => x.item);
+  if (page > 1 && ordered.length > 10) {
+    const offset = ((page - 1) * 12) % ordered.length;
+    const rotated = [...ordered.slice(offset), ...ordered.slice(0, offset)];
+    return rotated.slice(0, perPage);
+  }
+  return ordered.slice(0, perPage);
 }
 
 function isWallhavenIntent(query: string, category: string): boolean {
@@ -494,22 +515,32 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   try {
     const rawQuery = (typeof req.query?.query === 'string' ? req.query.query : '')?.trim() || '';
     const category = (typeof req.query?.category === 'string' ? req.query.category : '')?.trim() || '';
+    const color = (typeof req.query?.color === 'string' ? req.query.color : '')?.trim() || '';
+    const size = (typeof req.query?.size === 'string' ? req.query.size : '')?.trim() || '';
+    const orientationParam = (typeof req.query?.orientation === 'string' ? req.query.orientation : '')?.trim() || '';
     const sourceParam = (typeof req.query?.source === 'string' ? req.query.source : 'all')?.trim().toLowerCase() || 'all';
     const page = Math.max(1, parseInt((typeof req.query?.page === 'string' ? req.query.page : '1'), 10) || 1);
     const perPage = Math.min(
       80,
       Math.max(
-        10,
+        12,
         parseInt(
           (typeof req.query?.per_page === 'string'
             ? req.query.per_page
             : typeof req.query?.perPage === 'string'
             ? req.query.perPage
-            : '40'),
+            : '36'),
           10
-        ) || 40
+        ) || 36
       )
     );
+
+    const cacheKey = `${rawQuery.toLowerCase()}|${category.toLowerCase()}|${orientationParam}|${color}|${size}|${sourceParam}|${page}|${perPage}`;
+    const cachedHit = wallpapersResponseCache.get(cacheKey);
+    if (cachedHit && Date.now() < cachedHit.expiresAt) {
+      res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
+      return res.status(200).json(cachedHit.payload);
+    }
 
     const isWh = isWallhavenIntent(rawQuery, category);
     const isPb = isPixabayIllustrationIntent(rawQuery, category);
@@ -520,12 +551,22 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         const wQuery = rawQuery || category || 'anime';
         const whKey = process.env.WALLHAVEN_API_KEY?.trim() || '';
         const keyParam = whKey ? `apikey=${encodeURIComponent(whKey)}&` : '';
+        const ratioParam =
+          orientationParam === 'portrait'
+            ? '&ratios=portrait'
+            : orientationParam === 'landscape'
+            ? '&ratios=landscape'
+            : '';
         const url = `https://wallhaven.cc/api/v1/search?${keyParam}q=${encodeURIComponent(
           wQuery
-        )}&purity=100&sorting=random&page=${page}`;
-        const resp = await fetchWithTimeout(url, {
-          headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' },
-        }, 4000);
+        )}&purity=100&sorting=random${ratioParam}&page=${page}`;
+        const resp = await fetchWithTimeout(
+          url,
+          {
+            headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' },
+          },
+          3200
+        );
         if (!resp.ok) return [];
         const data: any = await resp.json();
         const items = data.data || [];
@@ -573,11 +614,17 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         if (!pbKey) return [];
         const pbQuery = rawQuery || category || 'wallpaper';
         const imgType = isIllus ? 'illustration' : 'all';
+        const pbOrientation =
+          orientationParam === 'portrait'
+            ? 'vertical'
+            : orientationParam === 'landscape'
+            ? 'horizontal'
+            : 'all';
         const limit = Math.min(Math.max(count, 3), 50);
         const url = `https://pixabay.com/api/?key=${encodeURIComponent(
           pbKey
-        )}&q=${encodeURIComponent(pbQuery)}&image_type=${imgType}&safesearch=true&page=${page}&per_page=${limit}`;
-        const resp = await fetchWithTimeout(url, {}, 4000);
+        )}&q=${encodeURIComponent(pbQuery)}&image_type=${imgType}&orientation=${pbOrientation}&safesearch=true&page=${page}&per_page=${limit}`;
+        const resp = await fetchWithTimeout(url, {}, 3200);
         if (!resp.ok) return [];
         const data: any = await resp.json();
         const hits = data.hits || [];
@@ -625,15 +672,22 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       try {
         const unsKey = (process.env.UNSPLASH_ACCESS_KEY || 'Vl7pE2WkmQT6APUmQOkcNTasiaCCpLd-ckpqhjZpxcI').trim();
         if (!unsKey) return [];
-        const uQuery = rawQuery || (category && category !== 'all' ? category : '');
+        const uQuery =
+          rawQuery ||
+          (category && category !== 'all' ? category : '') ||
+          (orientationParam === 'portrait' || orientationParam === 'landscape' ? 'wallpaper' : '');
+        const unsplashOrient =
+          orientationParam === 'portrait' || orientationParam === 'landscape'
+            ? `&orientation=${orientationParam}`
+            : '';
         const url = uQuery
           ? `https://api.unsplash.com/search/photos?client_id=${encodeURIComponent(
               unsKey
-            )}&query=${encodeURIComponent(uQuery)}&page=${page}&per_page=${count}&orientation=landscape`
+            )}&query=${encodeURIComponent(uQuery)}&page=${page}&per_page=${count}${unsplashOrient}`
           : `https://api.unsplash.com/photos?client_id=${encodeURIComponent(
               unsKey
             )}&page=${page}&per_page=${count}&order_by=popular`;
-        const resp = await fetchWithTimeout(url, { headers: { 'Accept-Version': 'v1' } }, 4000);
+        const resp = await fetchWithTimeout(url, { headers: { 'Accept-Version': 'v1' } }, 3200);
         if (!resp.ok) return [];
         const data: any = await resp.json();
         const items = Array.isArray(data) ? data : data.results || [];
@@ -683,11 +737,26 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       try {
         const pxKey = process.env.PEXELS_API_KEY?.trim();
         if (!pxKey) return [];
-        const pxQuery = rawQuery || (category && category !== 'all' ? category : '');
-        const url = pxQuery
-          ? `https://api.pexels.com/v1/search?query=${encodeURIComponent(pxQuery)}&page=${page}&per_page=${count}`
-          : `https://api.pexels.com/v1/curated?page=${page}&per_page=${count}`;
-        const resp = await fetchWithTimeout(url, { headers: { Authorization: pxKey } }, 4000);
+        let pxQuery = rawQuery || (category && category !== 'all' ? category : '');
+        if (!pxQuery && (color || size || (orientationParam && orientationParam !== 'all'))) {
+          pxQuery = 'wallpaper';
+        }
+        let url = '';
+        if (pxQuery) {
+          const searchParams = new URLSearchParams();
+          searchParams.set('query', pxQuery);
+          searchParams.set('page', String(page));
+          searchParams.set('per_page', String(count));
+          if (color && color !== 'all') searchParams.set('color', color);
+          if (size && size !== 'all') searchParams.set('size', size);
+          if (orientationParam && orientationParam !== 'all') {
+            searchParams.set('orientation', orientationParam);
+          }
+          url = `https://api.pexels.com/v1/search?${searchParams.toString()}`;
+        } else {
+          url = `https://api.pexels.com/v1/curated?page=${page}&per_page=${count}`;
+        }
+        const resp = await fetchWithTimeout(url, { headers: { Authorization: pxKey } }, 3200);
         if (!resp.ok) return [];
         const data: any = await resp.json();
         const photos = data.photos || [];
@@ -713,6 +782,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
             authorProfile: String(photo.photographer_url || 'https://www.pexels.com'),
             category: category || 'all',
             orientation,
+            color: String(photo.avg_color || color || '#18181b'),
             src: {
               original: highResUrl,
               large2x: String(src?.large2x || highResUrl),
@@ -735,71 +805,75 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
     let collected: UnifiedWallpaperResponseItem[] = [];
     const sourcesUsed: string[] = [];
+    const hasAdvancedPexelsFilter = Boolean((color && color !== 'all') || (size && size !== 'all'));
+    const largeChunk = Math.max(14, Math.ceil(perPage / 2));
+    const pinChunk = Math.max(12, Math.ceil(perPage / 3));
 
     if (sourceParam === 'pinterest') {
       const pin = await fetchPinterest(perPage);
       if (pin.length > 0) sourcesUsed.push('Pinterest');
       collected = pin;
+    } else if (hasAdvancedPexelsFilter) {
+      const [px, pin] = await Promise.all([
+        fetchPexels(perPage),
+        fetchPinterest(Math.min(12, pinChunk)),
+      ]);
+      if (px.length > 0) sourcesUsed.push('pexels');
+      if (pin.length > 0) sourcesUsed.push('Pinterest');
+      collected = interleaveAndShuffle(px, pin);
     } else if (isWh) {
       const [wh, pb, pin] = await Promise.all([
         fetchWallhaven(perPage),
-        fetchPixabay(Math.floor(perPage / 2), true),
-        fetchPinterest(Math.max(6, Math.floor(perPage / 3))),
+        fetchPixabay(largeChunk, true),
+        fetchPinterest(pinChunk),
       ]);
       if (wh.length > 0) sourcesUsed.push('wallhaven');
       if (pb.length > 0) sourcesUsed.push('pixabay');
       if (pin.length > 0) sourcesUsed.push('Pinterest');
       collected = interleaveAndShuffle(wh, pin, pb);
-      if (collected.length === 0) {
-        const px = await fetchPexels(perPage);
+      if (collected.length < 18) {
+        const px = await fetchPexels(largeChunk);
         if (px.length > 0) {
           sourcesUsed.push('pexels');
-          collected = px;
+          collected = interleaveAndShuffle(collected, px);
         }
       }
     } else if (isPb) {
       const [pb, wh, pin] = await Promise.all([
         fetchPixabay(perPage, true),
-        fetchWallhaven(Math.floor(perPage / 2)),
-        fetchPinterest(Math.max(6, Math.floor(perPage / 3))),
+        fetchWallhaven(largeChunk),
+        fetchPinterest(pinChunk),
       ]);
       if (pb.length > 0) sourcesUsed.push('pixabay');
       if (wh.length > 0) sourcesUsed.push('wallhaven');
       if (pin.length > 0) sourcesUsed.push('Pinterest');
       collected = interleaveAndShuffle(pb, pin, wh);
-      if (collected.length === 0) {
-        const px = await fetchPexels(perPage);
+      if (collected.length < 18) {
+        const px = await fetchPexels(largeChunk);
         if (px.length > 0) {
           sourcesUsed.push('pexels');
-          collected = px;
+          collected = interleaveAndShuffle(collected, px);
         }
       }
     } else if (isAes) {
-      const chunk = Math.ceil(perPage / 3);
-      const [uns, px, pin] = await Promise.all([
-        fetchUnsplash(chunk),
-        fetchPexels(chunk),
-        fetchPinterest(chunk),
+      const [uns, px, pin, pb] = await Promise.all([
+        fetchUnsplash(largeChunk),
+        fetchPexels(largeChunk),
+        fetchPinterest(pinChunk),
+        fetchPixabay(Math.max(12, Math.floor(perPage / 3)), false),
       ]);
       if (uns.length > 0) sourcesUsed.push('unsplash');
       if (px.length > 0) sourcesUsed.push('pexels');
       if (pin.length > 0) sourcesUsed.push('Pinterest');
-      collected = interleaveAndShuffle(uns, pin, px);
-      if (collected.length === 0) {
-        const pb = await fetchPixabay(perPage, false);
-        if (pb.length > 0) {
-          sourcesUsed.push('pixabay');
-          collected = pb;
-        }
-      }
+      if (pb.length > 0) sourcesUsed.push('pixabay');
+      collected = interleaveAndShuffle(uns, pin, px, pb);
     } else {
-      const quarter = Math.ceil(perPage / 3);
       const [px, uns, pb, wh, pin] = await Promise.all([
-        fetchPexels(quarter),
-        fetchUnsplash(quarter),
-        fetchPixabay(quarter, false),
-        fetchWallhaven(quarter),
-        fetchPinterest(quarter),
+        fetchPexels(largeChunk),
+        fetchUnsplash(largeChunk),
+        fetchPixabay(largeChunk, false),
+        fetchWallhaven(largeChunk),
+        fetchPinterest(pinChunk),
       ]);
       if (px.length > 0) sourcesUsed.push('pexels');
       if (uns.length > 0) sourcesUsed.push('unsplash');
@@ -808,6 +882,13 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       if (pin.length > 0) sourcesUsed.push('Pinterest');
       collected = interleaveAndShuffle(px, pin, uns, pb, wh);
     }
+
+    const seenUrls = new Set<string>();
+    collected = collected.filter((w) => {
+      if (!w?.url || !w.url.startsWith('http') || seenUrls.has(w.url)) return false;
+      seenUrls.add(w.url);
+      return true;
+    });
 
     const legacyPhotos = collected.map((w) => ({
       id: w.id,
@@ -821,8 +902,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       alt: w.title,
     }));
 
-    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
-    return res.status(200).json({
+    const payload = {
       page,
       per_page: perPage,
       total_results: Math.max(collected.length * 25, 250),
@@ -830,7 +910,21 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       sources_used: sourcesUsed,
       wallpapers: collected,
       photos: legacyPhotos,
-    });
+    };
+
+    if (collected.length > 0) {
+      if (wallpapersResponseCache.size > 150) {
+        const oldestKey = wallpapersResponseCache.keys().next().value;
+        if (oldestKey) wallpapersResponseCache.delete(oldestKey);
+      }
+      wallpapersResponseCache.set(cacheKey, {
+        payload,
+        expiresAt: Date.now() + 2 * 60 * 1000,
+      });
+    }
+
+    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
+    return res.status(200).json(payload);
   } catch (error) {
     console.error('[Vercel Serverless /api/wallpapers] Error:', error);
     return res.status(500).json({
