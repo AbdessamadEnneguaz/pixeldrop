@@ -515,119 +515,129 @@ async function startServer() {
   });
 
 
-  // High-Resolution Image Download Proxy (Bypasses CORS & 403 Forbidden for direct 4K master downloads)
+  // High-Resolution Image Download Proxy (Bypasses CORS & 403 Forbidden for direct master & mobile downloads)
   // Strictly enforces genuine universal JPEG/PNG delivery so phone galleries (Samsung, iOS, Xiaomi, Google Photos)
   // never reject downloaded wallpapers with format errors or corruption messages.
   app.get('/api/download', async (req, res) => {
     try {
-      let targetUrl = (req.query.url as string)?.trim();
-      let filename = (req.query.filename as string)?.trim() || 'PixelDrop-4K.jpg';
-      if (!targetUrl) {
+      const rawUrl = (req.query.url as string)?.trim() || '';
+      const rawFallback = (req.query.fallback as string)?.trim() || '';
+      const isMobile = req.query.mobile === '1' || req.query.mobile === 'true';
+      let filename = (req.query.filename as string)?.trim() || 'PixelDrop-HD.jpg';
+      if (!rawUrl) {
         return res.status(400).send('Missing url parameter');
       }
 
-      // If target is Unsplash, strictly sanitize to ensure fm=jpg and remove auto=format
-      // (auto=format causes CDNs to return modern AVIF/WebP which phone wallpaper managers fail to set)
-      if (targetUrl.includes('images.unsplash.com')) {
-        try {
-          const urlObj = new URL(targetUrl);
-          urlObj.searchParams.delete('auto');
-          urlObj.searchParams.set('fm', 'jpg');
-          if (!urlObj.searchParams.has('q')) {
-            urlObj.searchParams.set('q', '100');
+      const sanitizeUrl = (inputUrl: string) => {
+        let u = inputUrl.trim();
+        if (!u) return '';
+        if (u.includes('images.unsplash.com')) {
+          try {
+            const urlObj = new URL(u);
+            urlObj.searchParams.delete('auto');
+            urlObj.searchParams.set('fm', 'jpg');
+            if (isMobile) {
+              urlObj.searchParams.set('w', '1440');
+              urlObj.searchParams.set('q', '90');
+            } else if (!urlObj.searchParams.has('q')) {
+              urlObj.searchParams.set('q', '95');
+            }
+            u = urlObj.toString();
+          } catch {
+            u = u.replace(/auto=format/g, 'fm=jpg');
           }
-          targetUrl = urlObj.toString();
-        } catch {
-          targetUrl = targetUrl.replace(/auto=format/g, 'fm=jpg');
+        } else if (isMobile && u.includes('images.pexels.com')) {
+          const cleanBase = u.split('?')[0];
+          u = `${cleanBase}?auto=compress&cs=tinysrgb&w=1440&q=90`;
         }
-      }
-
-      // Priority Accept header: strictly demand standard JPEG or PNG from upstream CDNs.
-      // Do NOT send image/avif or image/webp which triggers CDN auto-transcoding into unsupported phone formats.
-      const headers: Record<string, string> = {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        Accept: 'image/jpeg,image/png,image/*;q=0.5',
-        'Accept-Language': 'en-US,en;q=0.9',
+        return u;
       };
 
-      const lowerUrl = targetUrl.toLowerCase();
-      if (lowerUrl.includes('wallhaven.cc')) {
-        headers['Referer'] = 'https://wallhaven.cc/';
-        headers['Origin'] = 'https://wallhaven.cc';
-        headers['Sec-Fetch-Dest'] = 'image';
-        headers['Sec-Fetch-Mode'] = 'no-cors';
-        headers['Sec-Fetch-Site'] = 'cross-site';
-      } else if (lowerUrl.includes('pexels.com')) {
-        headers['Referer'] = 'https://www.pexels.com/';
-      } else if (lowerUrl.includes('unsplash.com')) {
-        headers['Referer'] = 'https://unsplash.com/';
-      } else if (lowerUrl.includes('pixabay.com')) {
-        headers['Referer'] = 'https://pixabay.com/';
+      const fetchCandidate = async (candidateUrl: string) => {
+        if (!candidateUrl || !candidateUrl.startsWith('http')) return null;
+
+        const headers: Record<string, string> = {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          Accept: 'image/jpeg,image/png,image/*;q=0.5',
+          'Accept-Language': 'en-US,en;q=0.9',
+        };
+
+        const lowerUrl = candidateUrl.toLowerCase();
+        if (lowerUrl.includes('wallhaven.cc') || lowerUrl.includes('whvn.cc')) {
+          headers['Referer'] = 'https://wallhaven.cc/';
+          headers['Origin'] = 'https://wallhaven.cc';
+          headers['Sec-Fetch-Dest'] = 'image';
+          headers['Sec-Fetch-Mode'] = 'no-cors';
+          headers['Sec-Fetch-Site'] = 'cross-site';
+        } else if (lowerUrl.includes('pexels.com')) {
+          headers['Referer'] = 'https://www.pexels.com/';
+        } else if (lowerUrl.includes('unsplash.com')) {
+          headers['Referer'] = 'https://unsplash.com/';
+        } else if (lowerUrl.includes('pixabay.com')) {
+          headers['Referer'] = 'https://pixabay.com/';
+        }
+
+        let upstream = await fetch(candidateUrl, { method: 'GET', headers });
+        if (!upstream.ok && upstream.status === 403 && headers['Referer']) {
+          upstream = await fetch(candidateUrl, {
+            method: 'GET',
+            headers: {
+              'User-Agent': headers['User-Agent'],
+              Accept: headers['Accept'],
+            },
+          });
+        }
+
+        if (!upstream.ok) return null;
+
+        const buffer = Buffer.from(await upstream.arrayBuffer());
+        const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+        const isPng =
+          buffer.length >= 4 &&
+          buffer[0] === 0x89 &&
+          buffer[1] === 0x50 &&
+          buffer[2] === 0x4e &&
+          buffer[3] === 0x47;
+        const isWebP =
+          buffer.length >= 12 &&
+          buffer.toString('ascii', 0, 4) === 'RIFF' &&
+          buffer.toString('ascii', 8, 12) === 'WEBP';
+
+        if (!isJpeg && !isPng && !isWebP) return null;
+
+        return {
+          buffer,
+          finalContentType: isPng ? 'image/png' : isWebP ? 'image/webp' : 'image/jpeg',
+          targetExt: isPng ? '.png' : isWebP ? '.webp' : '.jpg',
+        };
+      };
+
+      const targetUrl = sanitizeUrl(rawUrl);
+      const fallbackUrl = sanitizeUrl(rawFallback);
+
+      let result = await fetchCandidate(targetUrl);
+      if (!result && fallbackUrl && fallbackUrl !== targetUrl) {
+        result = await fetchCandidate(fallbackUrl);
       }
 
-      let upstream = await fetch(targetUrl, {
-        method: 'GET',
-        headers,
-      });
-
-      if (!upstream.ok && upstream.status === 403 && headers['Referer']) {
-        upstream = await fetch(targetUrl, {
-          method: 'GET',
-          headers: {
-            'User-Agent': headers['User-Agent'],
-            Accept: headers['Accept'],
-          },
-        });
-      }
-
-      if (!upstream.ok) {
-        return res.status(upstream.status).json({ error: `Upstream image fetch failed with status ${upstream.status}` });
-      }
-
-      const buffer = Buffer.from(await upstream.arrayBuffer());
-
-      // Inspect binary magic bytes to determine the true, authentic image format
-      // JPEG: FF D8 FF
-      const isJpeg = buffer.length >= 3 && buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
-      // PNG: 89 50 4E 47
-      const isPng = buffer.length >= 4 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47;
-      // WebP: RIFF .... WEBP
-      const isWebP = buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
-
-      // Guard: strictly ensure the file is an actual image. Never send an HTML error page or text as a .jpg
-      if (!isJpeg && !isPng && !isWebP) {
-        console.warn('[Proxy Download] Upstream did not return valid image magic bytes:', buffer.slice(0, 16).toString());
+      if (!result) {
         return res.status(502).json({ error: 'Downloaded file is not a valid image format.' });
       }
 
-      let finalContentType = 'image/jpeg';
-      let targetExt = '.jpg';
-
-      if (isJpeg) {
-        finalContentType = 'image/jpeg';
-        targetExt = '.jpg';
-      } else if (isPng) {
-        finalContentType = 'image/png';
-        targetExt = '.png';
-      } else if (isWebP) {
-        finalContentType = 'image/webp';
-        targetExt = '.webp';
-      }
-
       // Ensure filename extension strictly matches the authentic image content
-      if (!filename.toLowerCase().endsWith(targetExt)) {
-        filename = filename.replace(/\.[a-zA-Z0-9]+$/, '') + targetExt;
+      if (!filename.toLowerCase().endsWith(result.targetExt)) {
+        filename = filename.replace(/\.[a-zA-Z0-9]+$/, '') + result.targetExt;
       }
 
-      res.setHeader('Content-Type', finalContentType);
+      res.setHeader('Content-Type', result.finalContentType);
       res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
       res.setHeader('Cache-Control', 'public, max-age=86400');
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Type, Content-Length');
-      res.setHeader('Content-Length', buffer.length);
+      res.setHeader('Content-Length', result.buffer.length);
 
-      return res.send(buffer);
+      return res.send(result.buffer);
     } catch (err) {
       console.error('Error in /api/download:', err);
       return res.status(500).json({ error: 'Internal server error while processing image download.' });

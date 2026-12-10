@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Download, Heart, Check, MonitorSmartphone, RefreshCw } from 'lucide-react';
 import { Wallpaper } from '../types';
-import { downloadWallpaperDirectly } from '../utils/downloadHelper';
+import { downloadWallpaperDirectly, getDefaultDownloadResolution } from '../utils/downloadHelper';
 import { MONETAG_DIRECT_LINK, isSponsorUnlocked, markSponsorUnlocked } from '../utils/monetagSponsor';
 import { CompassRoseIcon, CowboyHatIcon } from './WesternMotifs';
 
@@ -111,7 +111,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     setSponsorTick((t) => t + 1);
     setQuickDownloading(true);
     try {
-      await downloadWallpaperDirectly(wallpaper, 'original');
+      await downloadWallpaperDirectly(wallpaper, getDefaultDownloadResolution());
     } catch (err) {
       console.error('Quick download failed:', err);
     } finally {

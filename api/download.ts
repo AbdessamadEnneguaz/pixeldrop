@@ -1,81 +1,157 @@
 /**
  * Vercel Serverless Function: High-Resolution Wallpaper Download Proxy
- * Route: /api/download?url=...&filename=...
+ * Route: /api/download?url=...&fallback=...&filename=...&mobile=1
+ *
+ * Strictly demands standard JPEG/PNG from CDNs (no AVIF/WebP auto-transcode),
+ * validates image magic bytes, and prevents Vercel 4.5MB payload crashes.
  */
+
+const MAX_VERCEL_BYTES = 4_200_000;
+
+function sanitizeTargetUrl(rawUrl: string, isMobile: boolean): string {
+  let targetUrl = rawUrl.trim();
+  if (!targetUrl) return '';
+
+  if (targetUrl.includes('images.unsplash.com')) {
+    try {
+      const urlObj = new URL(targetUrl);
+      urlObj.searchParams.delete('auto');
+      urlObj.searchParams.set('fm', 'jpg');
+      if (isMobile) {
+        urlObj.searchParams.set('w', '1440');
+        urlObj.searchParams.set('q', '90');
+      } else if (!urlObj.searchParams.has('q')) {
+        urlObj.searchParams.set('q', '95');
+      }
+      targetUrl = urlObj.toString();
+    } catch {
+      targetUrl = targetUrl.replace(/auto=format/g, 'fm=jpg');
+    }
+  } else if (isMobile && targetUrl.includes('images.pexels.com')) {
+    const cleanBase = targetUrl.split('?')[0];
+    targetUrl = `${cleanBase}?auto=compress&cs=tinysrgb&w=1440&q=90`;
+  }
+
+  return targetUrl;
+}
+
+function buildHeadersForUrl(url: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    Accept: 'image/jpeg,image/png,image/*;q=0.5',
+    'Accept-Language': 'en-US,en;q=0.9',
+  };
+
+  const lowerUrl = url.toLowerCase();
+  if (lowerUrl.includes('wallhaven.cc') || lowerUrl.includes('whvn.cc')) {
+    headers['Referer'] = 'https://wallhaven.cc/';
+    headers['Origin'] = 'https://wallhaven.cc';
+    headers['Sec-Fetch-Dest'] = 'image';
+    headers['Sec-Fetch-Mode'] = 'no-cors';
+    headers['Sec-Fetch-Site'] = 'cross-site';
+  } else if (lowerUrl.includes('pexels.com')) {
+    headers['Referer'] = 'https://www.pexels.com/';
+  } else if (lowerUrl.includes('unsplash.com')) {
+    headers['Referer'] = 'https://unsplash.com/';
+  } else if (lowerUrl.includes('pixabay.com')) {
+    headers['Referer'] = 'https://pixabay.com/';
+  }
+
+  return headers;
+}
+
+async function fetchValidImageBuffer(url: string): Promise<{
+  buffer: Buffer;
+  contentType: string;
+  ext: string;
+} | null> {
+  if (!url || !url.startsWith('http')) return null;
+
+  const headers = buildHeadersForUrl(url);
+  let upstream = await fetch(url, { method: 'GET', headers });
+
+  if (!upstream.ok && upstream.status === 403 && headers['Referer']) {
+    upstream = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': headers['User-Agent'],
+        Accept: headers['Accept'],
+      },
+    });
+  }
+
+  if (!upstream.ok) return null;
+
+  const buffer = Buffer.from(await upstream.arrayBuffer());
+  const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isPng =
+    buffer.length >= 4 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47;
+  const isWebP =
+    buffer.length >= 12 &&
+    buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WEBP';
+
+  if (!isJpeg && !isPng && !isWebP) return null;
+
+  return {
+    buffer,
+    contentType: isPng ? 'image/png' : isWebP ? 'image/webp' : 'image/jpeg',
+    ext: isPng ? '.png' : isWebP ? '.webp' : '.jpg',
+  };
+}
 
 export default async function handler(req: any, res: any) {
   try {
-    const targetUrl = (req.query?.url || '') as string;
-    let filename = (req.query?.filename || 'PixelDrop-4K.jpg') as string;
+    const rawUrl = (req.query?.url || '') as string;
+    const rawFallback = (req.query?.fallback || '') as string;
+    const isMobile = req.query?.mobile === '1' || req.query?.mobile === 'true';
+    let filename = ((req.query?.filename || 'PixelDrop-HD.jpg') as string).trim();
 
-    if (!targetUrl) {
+    if (!rawUrl) {
       return res.status(400).send('Missing url parameter');
     }
 
-    const headers: Record<string, string> = {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-      'Accept-Language': 'en-US,en;q=0.9',
-    };
+    const targetUrl = sanitizeTargetUrl(rawUrl, isMobile);
+    const fallbackUrl = sanitizeTargetUrl(rawFallback, isMobile);
 
-    const lowerUrl = targetUrl.toLowerCase();
-    if (lowerUrl.includes('wallhaven.cc')) {
-      headers['Referer'] = 'https://wallhaven.cc/';
-      headers['Origin'] = 'https://wallhaven.cc';
-      headers['Sec-Fetch-Dest'] = 'image';
-      headers['Sec-Fetch-Mode'] = 'no-cors';
-      headers['Sec-Fetch-Site'] = 'cross-site';
-    } else if (lowerUrl.includes('pexels.com')) {
-      headers['Referer'] = 'https://www.pexels.com/';
-    } else if (lowerUrl.includes('unsplash.com')) {
-      headers['Referer'] = 'https://unsplash.com/';
-    } else if (lowerUrl.includes('pixabay.com')) {
-      headers['Referer'] = 'https://pixabay.com/';
+    let result = await fetchValidImageBuffer(targetUrl);
+
+    // If upstream failed OR exceeds Vercel's 4.5MB serverless response cap, try phone-safe fallback URL
+    if ((!result || result.buffer.length > MAX_VERCEL_BYTES) && fallbackUrl && fallbackUrl !== targetUrl) {
+      const fbResult = await fetchValidImageBuffer(fallbackUrl);
+      if (fbResult && fbResult.buffer.length <= MAX_VERCEL_BYTES) {
+        result = fbResult;
+      }
     }
 
-    let upstream = await fetch(targetUrl, {
-      method: 'GET',
-      headers,
-    });
-
-    if (!upstream.ok && upstream.status === 403 && headers['Referer']) {
-      upstream = await fetch(targetUrl, {
-        method: 'GET',
-        headers: {
-          'User-Agent': headers['User-Agent'],
-          Accept: headers['Accept'],
-        },
-      });
+    if (!result) {
+      return res.status(502).json({ error: 'Upstream image unavailable' });
     }
 
-    if (!upstream.ok) {
-      return res.redirect(targetUrl);
+    // Never crash with FUNCTION_PAYLOAD_TOO_LARGE on huge 4K/8K originals
+    if (result.buffer.length > MAX_VERCEL_BYTES) {
+      return res.redirect(302, fallbackUrl || targetUrl);
     }
 
-    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-    const contentLength = upstream.headers.get('content-length');
-
-    if (contentType.includes('png') && !filename.endsWith('.png')) {
-      filename = filename.replace(/\.[a-zA-Z0-9]+$/, '') + '.png';
-    } else if (contentType.includes('webp') && !filename.endsWith('.webp')) {
-      filename = filename.replace(/\.[a-zA-Z0-9]+$/, '') + '.webp';
-    } else if (contentType.includes('jpeg') && !filename.endsWith('.jpg') && !filename.endsWith('.jpeg')) {
-      filename = filename.replace(/\.[a-zA-Z0-9]+$/, '') + '.jpg';
+    if (!filename.toLowerCase().endsWith(result.ext)) {
+      filename = filename.replace(/\.[a-zA-Z0-9]+$/, '') + result.ext;
     }
 
-    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Type', result.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    if (contentLength) {
-      res.setHeader('Content-Length', contentLength);
-    }
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Type, Content-Length');
+    res.setHeader('Content-Length', result.buffer.length);
 
-    const buffer = Buffer.from(await upstream.arrayBuffer());
-    return res.status(200).send(buffer);
+    return res.status(200).send(result.buffer);
   } catch (err) {
     console.error('Error in /api/download handler:', err);
-    return res.redirect((req.query?.url as string) || '/');
+    return res.status(500).json({ error: 'Internal server error while processing download.' });
   }
 }

@@ -1,25 +1,60 @@
 import { Wallpaper, DownloadResolution } from '../types';
 
+const MOBILE_MAX_DIMENSION = 1920; // Safe for all Android WallpaperManager / GPU textures & iOS Safari canvas limits
+
 /**
- * Extracts the authentic, original high-resolution master image URL.
- * 
- * STRICT PROTOCOL:
- * 1. Exclusively selects the highest resolution master source:
- *    - wallpaper.url (Primary 4K/UHD master URL)
- *    - wallpaper.rawSrc?.original or wallpaper.src?.original (Raw camera/render file)
- *    - wallpaper.fullUrl
- *    - wallpaper.rawSrc?.large2x or wallpaper.src?.large2x
- * 
- * 2. Completely and strictly forbids any thumbnail or preview URL:
- *    - Rejects wallpaper.thumbnail, wallpaper.thumbUrl, wallpaper.imageUrl (if pointing to preview)
- *    - Rejects any URL containing thumbnail keywords (_640.png, _150.png, w=400, w=200, h=130, h=350, previewURL, thumbs/small, etc.)
- *    - If the resolved URL matches the wallpaper's thumbUrl/thumbnail, it is strictly rejected in favor of the original master.
- * 
- * 3. Applies zero-compression 4K/UHD parameters for selected resolution modes:
- *    - 'original': Raw uncompressed master (100% original fidelity, no downscaling)
- *    - 'desktop' / '4k': True 3840x2160 UHD @ q=100 (no auto=compress)
- *    - 'mobile': 1440x2560 QHD @ q=100
- *    - 'tablet': 2048x1536 Retina @ q=100
+ * Detects whether the current visitor is on a phone / small touch screen
+ * where 4K/8K raw wallpapers often fail to apply or crash gallery pickers.
+ */
+export function isMobileDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/Android.*Mobile|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+    return true;
+  }
+  return window.matchMedia?.('(max-width: 767px)').matches ?? false;
+}
+
+export function getDefaultDownloadResolution(): DownloadResolution {
+  return isMobileDevice() ? 'mobile' : 'original';
+}
+
+/**
+ * Picks a mid/large fallback image URL (1280px-1920px range) in case a raw 4K/8K
+ * file is oversized (>4.2MB) or unavailable on upstream CDNs.
+ */
+export function getPhoneSafeFallbackUrl(wallpaper: Wallpaper | any): string {
+  if (!wallpaper) return '';
+  const candidates = [
+    wallpaper.rawSrc?.large,
+    wallpaper.src?.large,
+    wallpaper.rawSrc?.medium,
+    wallpaper.src?.medium,
+    wallpaper.imageUrl,
+    wallpaper.thumbUrl,
+    wallpaper.thumbnail,
+    wallpaper.url,
+  ];
+  for (const c of candidates) {
+    if (c && typeof c === 'string' && c.trim().startsWith('http')) {
+      const trimmed = c.trim();
+      if (trimmed.includes('images.pexels.com')) {
+        return `${trimmed.split('?')[0]}?auto=compress&cs=tinysrgb&w=1440&q=90`;
+      }
+      if (trimmed.includes('images.unsplash.com')) {
+        return `${trimmed.split('?')[0]}?w=1440&fm=jpg&q=90`;
+      }
+      return trimmed;
+    }
+  }
+  return '';
+}
+
+/**
+ * Extracts the authentic high-resolution URL tuned to the selected resolution profile.
+ * - 'original' / 'desktop' / '4k': Full 4K/UHD master fidelity
+ * - 'mobile': Crisp Full HD+ (<= 1440px-1920px) universal JPEG so every phone sets it reliably
+ * - 'tablet': 2048x1536 Retina quality
  */
 export function getOriginalHighResUrl(
   wallpaper: Wallpaper | any,
@@ -40,7 +75,7 @@ export function getOriginalHighResUrl(
     ].filter(Boolean)
   );
 
-  // Ordered candidate list: Highest fidelity first
+  // Ordered candidate list: Highest fidelity first (unless mobile prefers large/original safely)
   const candidates: (string | undefined)[] = [
     wallpaper.url,
     wallpaper.rawSrc?.original,
@@ -58,10 +93,8 @@ export function getOriginalHighResUrl(
     const trimmed = candidate.trim();
     if (!trimmed) continue;
 
-    // Reject if it matches any known thumbnail URL
     if (knownThumbnails.has(trimmed)) continue;
 
-    // Reject if it matches common low-resolution or thumbnail patterns
     const isSmallUrl =
       trimmed.includes('_150.png') ||
       trimmed.includes('_150.jpg') ||
@@ -75,12 +108,10 @@ export function getOriginalHighResUrl(
 
     if (isSmallUrl) continue;
 
-    // Found high-res master candidate
     chosenUrl = trimmed;
     break;
   }
 
-  // If no candidate passed the strict filter, fallback to wallpaper.url or wallpaper.fullUrl
   if (!chosenUrl) {
     chosenUrl = wallpaper.url || wallpaper.fullUrl || wallpaper.rawSrc?.original || '';
   }
@@ -89,15 +120,12 @@ export function getOriginalHighResUrl(
   // 1. Pexels
   if (chosenUrl.includes('images.pexels.com')) {
     const cleanBase = chosenUrl.split('?')[0];
-    if (resolution === 'original') {
-      // 100% pure raw master file without any query params
-      return cleanBase;
+    if (resolution === 'mobile') {
+      // Keeps exact aspect ratio at crisp 1440px width (~350KB-1MB), never fails phone wallpaper pickers
+      return `${cleanBase}?auto=compress&cs=tinysrgb&w=1440&q=90`;
     }
     if (resolution === 'desktop' || resolution === '4k') {
       return `${cleanBase}?cs=tinysrgb&fit=crop&w=3840&h=2160&q=100`;
-    }
-    if (resolution === 'mobile') {
-      return `${cleanBase}?cs=tinysrgb&fit=crop&w=1440&h=2560&q=100`;
     }
     if (resolution === 'tablet') {
       return `${cleanBase}?cs=tinysrgb&fit=crop&w=2048&h=1536&q=100`;
@@ -105,89 +133,240 @@ export function getOriginalHighResUrl(
     return cleanBase;
   }
 
-  // 2. Unsplash (Strictly enforce fm=jpg and remove auto=format to prevent phone galleries from getting AVIF/WebP)
+  // 2. Unsplash (Strictly enforce fm=jpg and remove auto=format to prevent AVIF/WebP issues)
   if (chosenUrl.includes('images.unsplash.com')) {
     const cleanBase = chosenUrl.split('?')[0];
-    if (resolution === 'original') {
-      // Uncompressed raw file with maximum quality in universal JPEG
-      const search = chosenUrl.includes('?') ? chosenUrl.split('?')[1] : '';
-      const params = new URLSearchParams(search);
-      params.delete('w');
-      params.delete('h');
-      params.delete('fit');
-      params.delete('crop');
-      params.delete('auto');
-      params.set('fm', 'jpg');
-      params.set('q', '100');
-      return `${cleanBase}?${params.toString()}`;
+    if (resolution === 'mobile') {
+      return `${cleanBase}?w=1440&fm=jpg&q=90`;
     }
     if (resolution === 'desktop' || resolution === '4k') {
       return `${cleanBase}?fit=crop&w=3840&h=2160&q=100&fm=jpg`;
     }
-    if (resolution === 'mobile') {
-      return `${cleanBase}?fit=crop&w=1440&h=2560&q=100&fm=jpg`;
-    }
     if (resolution === 'tablet') {
       return `${cleanBase}?fit=crop&w=2048&h=1536&q=100&fm=jpg`;
     }
-    return `${cleanBase}?fm=jpg`;
+    const search = chosenUrl.includes('?') ? chosenUrl.split('?')[1] : '';
+    const params = new URLSearchParams(search);
+    params.delete('w');
+    params.delete('h');
+    params.delete('fit');
+    params.delete('crop');
+    params.delete('auto');
+    params.set('fm', 'jpg');
+    params.set('q', '95');
+    return `${cleanBase}?${params.toString()}`;
   }
 
-  // 3. Wallhaven & Pixabay:
-  // Direct high-res files (e.g. 4K/8K PNG/JPG)
+  // 3. Wallhaven & Pixabay (canvas downscaling handles mobile size cap smoothly)
   return chosenUrl;
 }
 
 /**
- * Downloads the authentic 4K wallpaper file using the server-side download proxy (/api/download).
- * Completely eliminates 403 Forbidden errors (Wallhaven, etc.) and guarantees 100% genuine JPEG/PNG
- * file bytes so mobile phone galleries never report corruption or unsupported formats.
+ * Converts any fetched image Blob into a 100% compliant Baseline JPEG scaled to fit
+ * safely within `maxDimension` (default 1920px longest side).
+ * Prevents 4K/8K PNG/WebP wallpaper crashes on Android (Samsung, Xiaomi, Pixel) & iPhone.
+ */
+export async function convertBlobToPhoneSafeJpeg(
+  rawBlob: Blob,
+  maxDimension: number = MOBILE_MAX_DIMENSION
+): Promise<Blob> {
+  if (typeof document === 'undefined') {
+    return new Blob([rawBlob], { type: 'image/jpeg' });
+  }
+
+  const computeTargetSize = (w: number, h: number) => {
+    if (!w || !h) return { width: 1080, height: 1920 };
+    const longest = Math.max(w, h);
+    if (longest <= maxDimension) {
+      return { width: w, height: h };
+    }
+    const scale = maxDimension / longest;
+    return {
+      width: Math.max(1, Math.round(w * scale)),
+      height: Math.max(1, Math.round(h * scale)),
+    };
+  };
+
+  // Fast path: createImageBitmap with native resizeWidth/resizeHeight avoids allocating giant 4K/8K canvases
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const probeBitmap = await createImageBitmap(rawBlob);
+      const { width, height } = computeTargetSize(probeBitmap.width, probeBitmap.height);
+      const needsResize = width !== probeBitmap.width || height !== probeBitmap.height;
+
+      let drawBitmap = probeBitmap;
+      if (needsResize) {
+        try {
+          const resized = await createImageBitmap(rawBlob, {
+            resizeWidth: width,
+            resizeHeight: height,
+            resizeQuality: 'high',
+          });
+          probeBitmap.close();
+          drawBitmap = resized;
+        } catch {
+          // Older Safari/WebKit doesn't support resizeWidth options; fall back to canvas drawImage scaling
+        }
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(drawBitmap, 0, 0, width, height);
+        drawBitmap.close();
+
+        const encoded = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92)
+        );
+        if (encoded && encoded.size > 0) {
+          return encoded;
+        }
+      } else {
+        drawBitmap.close();
+      }
+    } catch {
+      // Fallback to standard Image decode below
+    }
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(rawBlob);
+
+    img.onload = () => {
+      try {
+        const { width, height } = computeTargetSize(img.naturalWidth, img.naturalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (convertedBlob) => {
+              URL.revokeObjectURL(objUrl);
+              if (convertedBlob && convertedBlob.size > 0) {
+                resolve(convertedBlob);
+              } else {
+                resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
+              }
+            },
+            'image/jpeg',
+            0.92
+          );
+          return;
+        }
+      } catch {
+        // Canvas fallback
+      }
+      URL.revokeObjectURL(objUrl);
+      resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
+    };
+
+    img.src = objUrl;
+  });
+}
+
+function triggerBlobSave(blob: Blob, filename: string): void {
+  const blobUrl = URL.createObjectURL(blob);
+  const trigger = () => {
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  trigger();
+
+  // On mobile, if tab was backgrounded by a sponsor tab opening at tap time,
+  // re-fire cleanly as soon as focus returns if needed, then revoke safely.
+  if (typeof document !== 'undefined' && document.hidden) {
+    const onReturn = () => {
+      if (!document.hidden) {
+        trigger();
+        document.removeEventListener('visibilitychange', onReturn);
+      }
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    setTimeout(() => document.removeEventListener('visibilitychange', onReturn), 45000);
+  }
+
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+}
+
+/**
+ * Downloads the wallpaper through /api/download.
+ * On mobile (or 'mobile' resolution), automatically enforces <= 1920px dimensions
+ * and clean Baseline JPEG encoding so every phone applies the wallpaper smoothly.
  */
 export async function downloadWallpaperDirectly(
   wallpaper: Wallpaper,
-  resolution: DownloadResolution = 'original',
+  resolution: DownloadResolution = getDefaultDownloadResolution(),
   onProgress?: (status: string) => void
 ): Promise<void> {
+  const isPhoneProfile = resolution === 'mobile';
   const targetUrl = getOriginalHighResUrl(wallpaper, resolution);
-  if (!targetUrl) {
-    console.error('No high-res original URL available for download.');
+  const fallbackUrl = getPhoneSafeFallbackUrl(wallpaper);
+
+  if (!targetUrl && !fallbackUrl) {
+    console.error('No wallpaper URL available for download.');
     return;
   }
 
   const cleanId = String(wallpaper.id || 'wallpaper').replace(/^pexels-|^pixabay-|^wallhaven-|^unsplash-/, '');
-  const ext = targetUrl.toLowerCase().includes('.png') ? '.png' : '.jpg';
-  let filename =
-    resolution === 'original'
-      ? `PixelDrop-4K-${cleanId}${ext}`
-      : `PixelDrop-4K-${cleanId}-${resolution}${ext}`;
+  const rawExt = (targetUrl || fallbackUrl).toLowerCase().includes('.png') ? '.png' : '.jpg';
+  let filename = isPhoneProfile
+    ? `PixelDrop-Phone-HD-${cleanId}.jpg`
+    : resolution === 'original'
+    ? `PixelDrop-4K-${cleanId}${rawExt}`
+    : `PixelDrop-4K-${cleanId}-${resolution}${rawExt}`;
 
-  onProgress?.('Contacting high-speed download proxy...');
+  onProgress?.(isPhoneProfile ? 'Optimizing wallpaper for your phone...' : 'Contacting high-speed download proxy...');
 
-  // The proxy route bypasses 403 Forbidden and streams full uncompressed 4K master in standard JPEG/PNG
-  const proxyUrl = `/api/download?url=${encodeURIComponent(targetUrl)}&filename=${encodeURIComponent(filename)}`;
+  const primaryUrl = targetUrl || fallbackUrl;
+  const fallbackParam = fallbackUrl && fallbackUrl !== primaryUrl ? `&fallback=${encodeURIComponent(fallbackUrl)}` : '';
+  const mobileParam = isPhoneProfile ? '&mobile=1' : '';
+  const proxyUrl = `/api/download?url=${encodeURIComponent(primaryUrl)}${fallbackParam}${mobileParam}&filename=${encodeURIComponent(filename)}`;
 
-  // Strategy 1: Fetch via proxy -> Blob -> Object URL (Instant native download without opening new tabs)
   try {
     const response = await fetch(proxyUrl);
     if (response.ok) {
-      onProgress?.('Generating uncompressed 4K file...');
-
-      // Extract server-verified filename and content-type if provided
-      const disposition = response.headers.get('content-disposition');
-      if (disposition && disposition.includes('filename=')) {
-        const match = disposition.match(/filename="?([^";]+)"?/);
-        if (match && match[1]) {
-          try {
-            filename = decodeURIComponent(match[1]);
-          } catch {
-            filename = match[1];
-          }
-        }
-      }
-
       const rawBlob = await response.blob();
       if (rawBlob.size > 0) {
-        // Enforce valid standard image MIME type
+        if (isPhoneProfile) {
+          onProgress?.('Converting to phone-compatible HD JPEG...');
+          const safePhoneBlob = await convertBlobToPhoneSafeJpeg(rawBlob, MOBILE_MAX_DIMENSION);
+          triggerBlobSave(safePhoneBlob, filename);
+          onProgress?.('Saved phone-ready HD wallpaper!');
+          return;
+        }
+
+        const disposition = response.headers.get('content-disposition');
+        if (disposition && disposition.includes('filename=')) {
+          const match = disposition.match(/filename="?([^";]+)"?/);
+          if (match && match[1]) {
+            try {
+              filename = decodeURIComponent(match[1]);
+            } catch {
+              filename = match[1];
+            }
+          }
+        }
+
         const headerType = response.headers.get('content-type') || '';
         const finalType = headerType.includes('png')
           ? 'image/png'
@@ -196,36 +375,31 @@ export async function downloadWallpaperDirectly(
           : 'image/jpeg';
 
         const safeBlob = new Blob([rawBlob], { type: finalType });
-        const blobUrl = URL.createObjectURL(safeBlob);
-        const link = document.createElement('a');
-        link.href = blobUrl;
-        link.download = filename;
-        link.style.display = 'none';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+        triggerBlobSave(safeBlob, filename);
         onProgress?.('Download complete (Full 4K Quality)!');
         return;
       }
     } else {
-      console.warn(`[Download Helper] Proxy returned HTTP ${response.status}, attempting direct proxy link...`);
+      console.warn(`[Download Helper] Proxy returned HTTP ${response.status}, trying direct proxy stream...`);
     }
   } catch (fetchErr) {
     console.warn('[Download Helper] Blob fetch failed, triggering proxy download stream:', fetchErr);
   }
 
-  // Strategy 2: Direct Proxy Link Trigger
-  // Triggers browser download attachment via the server-side Content-Disposition header
+  // Fallback: Direct Proxy Link Trigger
   onProgress?.('Starting download stream...');
+  const streamUrl =
+    isPhoneProfile && fallbackUrl
+      ? `/api/download?url=${encodeURIComponent(fallbackUrl)}&mobile=1&filename=${encodeURIComponent(filename)}`
+      : proxyUrl;
+
   const proxyLink = document.createElement('a');
-  proxyLink.href = proxyUrl;
+  proxyLink.href = streamUrl;
   proxyLink.download = filename;
   proxyLink.style.display = 'none';
   document.body.appendChild(proxyLink);
   proxyLink.click();
   document.body.removeChild(proxyLink);
 
-  onProgress?.('Download initiated in full resolution!');
+  onProgress?.('Download initiated!');
 }

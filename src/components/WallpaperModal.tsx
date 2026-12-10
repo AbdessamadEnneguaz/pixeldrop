@@ -26,7 +26,14 @@ import {
 } from 'lucide-react';
 import { Wallpaper, DownloadResolution } from '../types';
 import { CowboyHatIcon, CompassRoseIcon } from './WesternMotifs';
-import { downloadWallpaperDirectly, getOriginalHighResUrl } from '../utils/downloadHelper';
+import {
+  convertBlobToPhoneSafeJpeg,
+  downloadWallpaperDirectly,
+  getDefaultDownloadResolution,
+  getOriginalHighResUrl,
+  getPhoneSafeFallbackUrl,
+  isMobileDevice,
+} from '../utils/downloadHelper';
 import { fetchAggregatedWallpapers } from '../services/multiApiAggregator';
 import { MONETAG_DIRECT_LINK, isSponsorUnlocked, markSponsorUnlocked } from '../utils/monetagSponsor';
 
@@ -365,53 +372,12 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     void executeDownload(resolution);
   };
 
-  // Helper to ensure an image is converted to a 100% valid baseline JPEG readable by all phone galleries
+  // Helper to ensure an image is converted to a 100% valid <= 1920px baseline JPEG readable by all phone galleries
   const preparePhoneJpegBlob = async (targetUrl: string): Promise<Blob> => {
     const response = await fetch(targetUrl);
     if (!response.ok) throw new Error(`Fetch failed with status ${response.status}`);
     const rawBlob = await response.blob();
-
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      const objUrl = URL.createObjectURL(rawBlob);
-
-      img.onload = () => {
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = img.naturalWidth || 1440;
-          canvas.height = img.naturalHeight || 2560;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0);
-            canvas.toBlob(
-              (convertedBlob) => {
-                URL.revokeObjectURL(objUrl);
-                if (convertedBlob && convertedBlob.size > 0) {
-                  resolve(convertedBlob);
-                } else {
-                  resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
-                }
-              },
-              'image/jpeg',
-              0.98
-            );
-            return;
-          }
-        } catch {
-          // Canvas tainted fallback
-        }
-        URL.revokeObjectURL(objUrl);
-        resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
-      };
-
-      img.onerror = () => {
-        URL.revokeObjectURL(objUrl);
-        resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
-      };
-
-      img.src = objUrl;
-    });
+    return convertBlobToPhoneSafeJpeg(rawBlob, 1920);
   };
 
   const handleShare = async () => {
@@ -511,52 +477,74 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
 
     const cleanId = String(wallpaper.id || 'wallpaper').replace(/^pexels-|^pixabay-|^wallhaven-|^unsplash-/, '');
     const highResUrl = getOriginalHighResUrl(wallpaper, 'mobile') || wallpaper.url;
-    const filename = `PixelDrop-Wallpaper-${cleanId}.jpg`;
-    const proxyUrl = `/api/download?url=${encodeURIComponent(highResUrl)}&filename=${encodeURIComponent(filename)}`;
+    const fallbackUrl = getPhoneSafeFallbackUrl(wallpaper);
+    const fallbackParam = fallbackUrl && fallbackUrl !== highResUrl ? `&fallback=${encodeURIComponent(fallbackUrl)}` : '';
+    const filename = `PixelDrop-Phone-HD-${cleanId}.jpg`;
+    const proxyUrl = `/api/download?url=${encodeURIComponent(highResUrl)}${fallbackParam}&mobile=1&filename=${encodeURIComponent(filename)}`;
 
     try {
-      // 1. Fetch uncompressed master and convert to 100% compliant Baseline JPEG
-      // This eliminates the "format not supported or corrupt" error on Samsung, Xiaomi, and iOS.
-      setPhoneActionFeedback('Optimizing for phone gallery...');
+      // 1. Fetch and resize to <= 1920px Baseline JPEG (fixes 4K phone wallpaper crashes)
+      setPhoneActionFeedback('Optimizing for your phone screen...');
       const jpegBlob = await preparePhoneJpegBlob(proxyUrl);
       const phoneFile = new File([jpegBlob], filename, {
         type: 'image/jpeg',
         lastModified: Date.now(),
       });
 
-      // 2. Try Web Share API with genuine JPEG File
-      // Triggers native mobile sheet: "Définir comme fond d'écran" / "Use as Wallpaper"
+      // 2. Try Web Share API with verified phone-sized JPEG File
       if (
         typeof navigator !== 'undefined' &&
         typeof navigator.share === 'function' &&
         typeof navigator.canShare === 'function' &&
         navigator.canShare({ files: [phoneFile] })
       ) {
-        setPhoneActionFeedback('Opening system wallpaper sheet...');
-        await navigator.share({
-          title: wallpaper.title || '4K Phone Wallpaper',
-          text: 'Définir comme fond d\'écran (Set as Wallpaper)',
-          files: [phoneFile],
-        });
-        setPhoneActionFeedback('Success! Applied as wallpaper.');
-        setTimeout(() => setPhoneActionFeedback(null), 4000);
-        return;
+        try {
+          setPhoneActionFeedback('Opening system wallpaper sheet...');
+          await navigator.share({
+            title: wallpaper.title || 'HD Phone Wallpaper',
+            text: 'Set as Wallpaper',
+            files: [phoneFile],
+          });
+          setPhoneActionFeedback('Success! Applied as wallpaper.');
+          setTimeout(() => setPhoneActionFeedback(null), 4000);
+          return;
+        } catch (shareErr: any) {
+          if (shareErr?.name === 'AbortError') {
+            setPhoneActionFeedback(null);
+            return;
+          }
+          // Fall through cleanly to direct verified JPEG gallery save if share sheet was blocked (e.g. tab switch)
+        }
       }
 
-      // 3. Direct Native Download of verified JPEG file
-      // Saves pristine JPEG directly to phone's Downloads/Gallery folder
-      setPhoneActionFeedback('Saving verified JPEG to Gallery...');
+      // 3. Direct Native Download of verified <= 1920px JPEG file
+      setPhoneActionFeedback('Saving phone-ready HD JPEG to Gallery...');
       const blobUrl = URL.createObjectURL(phoneFile);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      link.style.display = 'none';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+      const triggerSave = () => {
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = filename;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      };
+      triggerSave();
 
-      setPhoneActionFeedback('Saved to Gallery! Tap "Set as Wallpaper"');
+      if (typeof document !== 'undefined' && document.hidden) {
+        const onReturn = () => {
+          if (!document.hidden) {
+            triggerSave();
+            document.removeEventListener('visibilitychange', onReturn);
+          }
+        };
+        document.addEventListener('visibilitychange', onReturn);
+        setTimeout(() => document.removeEventListener('visibilitychange', onReturn), 45000);
+      }
+
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+
+      setPhoneActionFeedback('Saved to Gallery! Open & tap "Set as Wallpaper"');
       setTimeout(() => setPhoneActionFeedback(null), 5000);
     } catch (err: any) {
       if (err?.name === 'AbortError') {
@@ -722,7 +710,7 @@ exit
                 <button
                   id="btn-modal-free-download"
                   type="button"
-                  onClick={() => handleDownload('original')}
+                  onClick={() => handleDownload(getDefaultDownloadResolution())}
                   disabled={downloadingRes !== null}
                   className="western-btn-frame px-3.5 sm:px-4 py-2 bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs sm:text-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
@@ -731,7 +719,7 @@ exit
                   ) : (
                     <Download className="w-4 h-4 stroke-[2.3]" />
                   )}
-                  <span>Download HD</span>
+                  <span>{isMobileDevice() ? 'Download Phone HD' : 'Download HD'}</span>
                 </button>
                 <button
                   type="button"
@@ -750,6 +738,20 @@ exit
                   </div>
                   <button
                     type="button"
+                    onClick={() => handleDownload('mobile')}
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
+                  >
+                    <div>
+                      <div className="font-semibold">Phone HD (All Phones)</div>
+                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">≤ 1920px Safe JPEG</div>
+                    </div>
+                    <span className="text-[10px] font-western-mono font-bold text-[#8f341b] dark:text-[#d49a3a]">
+                      Phone
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => handleDownload('original')}
                     className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
                   >
@@ -759,8 +761,8 @@ exit
                         {wallpaper.width} × {wallpaper.height}
                       </div>
                     </div>
-                    <span className="text-[10px] font-western-mono font-bold text-[#8f341b] dark:text-[#d49a3a]">
-                      Master
+                    <span className="text-[10px] font-western-mono font-bold text-[#5e432c] dark:text-[#b59d7d]">
+                      PC/Pro
                     </span>
                   </button>
 
@@ -774,18 +776,6 @@ exit
                       <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">3840 × 2160 UHD</div>
                     </div>
                     <Monitor className="w-3.5 h-3.5 opacity-60" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDownload('mobile')}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <div className="font-semibold">Mobile 9:16</div>
-                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">1440 × 2560 QHD</div>
-                    </div>
-                    <Smartphone className="w-3.5 h-3.5 opacity-60" />
                   </button>
 
                   <button
@@ -1199,15 +1189,30 @@ exit
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <button
                 type="button"
-                onClick={() => handleDownload('original')}
+                onClick={() => handleDownload('mobile')}
                 disabled={downloadingRes !== null}
                 className="p-3 rounded-xl bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
               >
                 <div className="text-left">
-                  <div className="font-bold">Original 4K</div>
-                  <div className="text-[10px] opacity-90 font-western-mono">Raw Master</div>
+                  <div className="font-bold">Phone HD (All Phones)</div>
+                  <div className="text-[10px] opacity-90 font-western-mono">≤ 1920px Safe JPEG</div>
                 </div>
-                <Download className="w-4 h-4" />
+                <Smartphone className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleDownload('original')}
+                disabled={downloadingRes !== null}
+                className="p-3 rounded-xl bg-[#f4ead5] hover:bg-[#e8d6b6] dark:bg-[#231910] dark:hover:bg-[#2e2116] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <div className="text-left">
+                  <div>Original 4K</div>
+                  <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">
+                    {wallpaper.width} × {wallpaper.height} (PC/Pro)
+                  </div>
+                </div>
+                <Download className="w-4 h-4 opacity-70" />
               </button>
 
               <button
@@ -1221,19 +1226,6 @@ exit
                   <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">3840 × 2160 UHD</div>
                 </div>
                 <Monitor className="w-4 h-4 opacity-70" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDownload('mobile')}
-                disabled={downloadingRes !== null}
-                className="p-3 rounded-xl bg-[#f4ead5] hover:bg-[#e8d6b6] dark:bg-[#231910] dark:hover:bg-[#2e2116] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
-              >
-                <div className="text-left">
-                  <div>Mobile 9:16</div>
-                  <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">1440 × 2560 QHD</div>
-                </div>
-                <Smartphone className="w-4 h-4 opacity-70" />
               </button>
 
               <button
@@ -1441,9 +1433,11 @@ exit
                 Click the button below to visit our featured sponsor partner. Your free high-resolution{' '}
                 <span className="font-semibold text-[#24160b] dark:text-[#f5ead6]">
                   {pendingSponsoredAction.type === 'phone'
-                    ? 'Phone Wallpaper'
+                    ? 'Phone-Ready HD Wallpaper'
                     : pendingSponsoredAction.type === 'desktop-bat'
                     ? 'Desktop Auto-Setter Script'
+                    : pendingSponsoredAction.resolution === 'mobile'
+                    ? 'Phone-Ready HD Wallpaper'
                     : pendingSponsoredAction.resolution === 'original'
                     ? 'Original 4K Master'
                     : `${pendingSponsoredAction.resolution.toUpperCase()} Edition`}
@@ -1465,6 +1459,8 @@ exit
                       ? 'Continue & Set Phone Wallpaper'
                       : pendingSponsoredAction.type === 'desktop-bat'
                       ? 'Continue & Download Script'
+                      : pendingSponsoredAction.resolution === 'mobile'
+                      ? 'Continue & Download Phone HD'
                       : 'Continue & Download Free 4K'}
                   </span>
                   <ExternalLink className="w-4 h-4 shrink-0" />
