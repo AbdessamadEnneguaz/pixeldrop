@@ -523,10 +523,14 @@ async function startServer() {
       const rawUrl = (req.query.url as string)?.trim() || '';
       const rawFallback = (req.query.fallback as string)?.trim() || '';
       const isMobile = req.query.mobile === '1' || req.query.mobile === 'true';
+      const parsedMaxW = parseInt((req.query.maxw as string) || '0', 10);
+      const maxWidth = Number.isFinite(parsedMaxW) && parsedMaxW > 0 ? Math.min(parsedMaxW, 3840) : 0;
       let filename = (req.query.filename as string)?.trim() || 'PixelDrop-HD.jpg';
       if (!rawUrl) {
         return res.status(400).send('Missing url parameter');
       }
+
+      const effectiveWidth = maxWidth > 0 ? maxWidth : isMobile ? 1440 : 0;
 
       const sanitizeUrl = (inputUrl: string) => {
         let u = inputUrl.trim();
@@ -536,9 +540,9 @@ async function startServer() {
             const urlObj = new URL(u);
             urlObj.searchParams.delete('auto');
             urlObj.searchParams.set('fm', 'jpg');
-            if (isMobile) {
-              urlObj.searchParams.set('w', '1440');
-              urlObj.searchParams.set('q', '90');
+            if (effectiveWidth > 0) {
+              urlObj.searchParams.set('w', String(effectiveWidth));
+              urlObj.searchParams.set('q', '92');
             } else if (!urlObj.searchParams.has('q')) {
               urlObj.searchParams.set('q', '95');
             }
@@ -546,9 +550,9 @@ async function startServer() {
           } catch {
             u = u.replace(/auto=format/g, 'fm=jpg');
           }
-        } else if (isMobile && u.includes('images.pexels.com')) {
+        } else if (effectiveWidth > 0 && u.includes('images.pexels.com')) {
           const cleanBase = u.split('?')[0];
-          u = `${cleanBase}?auto=compress&cs=tinysrgb&w=1440&q=90`;
+          u = `${cleanBase}?auto=compress&cs=tinysrgb&w=${effectiveWidth}&q=92`;
         }
         return u;
       };

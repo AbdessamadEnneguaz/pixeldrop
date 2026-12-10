@@ -107,11 +107,13 @@ export interface Wallpaper {
 }
 
 export type DownloadResolution = 
-  | 'desktop'   // 16:9 (1920x1080)
-  | 'mobile'    // 9:16 (1080x1920)
+  | 'desktop'   // 16:9 (3840x2160)
+  | 'mobile'    // Phone HD (<= 1920px safe JPEG)
   | 'tablet'    // 4:3 (2048x1536)
+  | 'fhd'       // Full HD 1080p (<= 1920px)
+  | 'qhd'       // QHD 2K (<= 2560px)
   | '4k'        // 3840x2160
-  | 'original'; // Native size
+  | 'original'; // Native 4K/Master size
 
 export interface GradientConfig {
   id: string;

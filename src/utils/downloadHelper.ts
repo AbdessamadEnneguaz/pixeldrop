@@ -121,8 +121,13 @@ export function getOriginalHighResUrl(
   if (chosenUrl.includes('images.pexels.com')) {
     const cleanBase = chosenUrl.split('?')[0];
     if (resolution === 'mobile') {
-      // Keeps exact aspect ratio at crisp 1440px width (~350KB-1MB), never fails phone wallpaper pickers
       return `${cleanBase}?auto=compress&cs=tinysrgb&w=1440&q=90`;
+    }
+    if (resolution === 'fhd') {
+      return `${cleanBase}?auto=compress&cs=tinysrgb&w=1920&q=92`;
+    }
+    if (resolution === 'qhd') {
+      return `${cleanBase}?auto=compress&cs=tinysrgb&w=2560&q=94`;
     }
     if (resolution === 'desktop' || resolution === '4k') {
       return `${cleanBase}?cs=tinysrgb&fit=crop&w=3840&h=2160&q=100`;
@@ -138,6 +143,12 @@ export function getOriginalHighResUrl(
     const cleanBase = chosenUrl.split('?')[0];
     if (resolution === 'mobile') {
       return `${cleanBase}?w=1440&fm=jpg&q=90`;
+    }
+    if (resolution === 'fhd') {
+      return `${cleanBase}?w=1920&fm=jpg&q=92`;
+    }
+    if (resolution === 'qhd') {
+      return `${cleanBase}?w=2560&fm=jpg&q=94`;
     }
     if (resolution === 'desktop' || resolution === '4k') {
       return `${cleanBase}?fit=crop&w=3840&h=2160&q=100&fm=jpg`;
@@ -157,7 +168,7 @@ export function getOriginalHighResUrl(
     return `${cleanBase}?${params.toString()}`;
   }
 
-  // 3. Wallhaven & Pixabay (canvas downscaling handles mobile size cap smoothly)
+  // 3. Wallhaven & Pixabay (canvas downscaling handles mobile/fhd/qhd size caps smoothly)
   return chosenUrl;
 }
 
@@ -319,6 +330,16 @@ export async function downloadWallpaperDirectly(
   onProgress?: (status: string) => void
 ): Promise<void> {
   const isPhoneProfile = resolution === 'mobile';
+  const maxDimensionForProfile =
+    resolution === 'mobile'
+      ? MOBILE_MAX_DIMENSION
+      : resolution === 'fhd'
+      ? 1920
+      : resolution === 'qhd'
+      ? 2560
+      : 0;
+  const shouldOptimizeJpeg = maxDimensionForProfile > 0;
+
   const targetUrl = getOriginalHighResUrl(wallpaper, resolution);
   const fallbackUrl = getPhoneSafeFallbackUrl(wallpaper);
 
@@ -330,28 +351,47 @@ export async function downloadWallpaperDirectly(
   const cleanId = String(wallpaper.id || 'wallpaper').replace(/^pexels-|^pixabay-|^wallhaven-|^unsplash-/, '');
   const rawExt = (targetUrl || fallbackUrl).toLowerCase().includes('.png') ? '.png' : '.jpg';
   let filename = isPhoneProfile
-    ? `PixelDrop-Phone-HD-${cleanId}.jpg`
+    ? `PixelDrop-Mobile-HD-${cleanId}.jpg`
+    : resolution === 'fhd'
+    ? `PixelDrop-1080p-${cleanId}.jpg`
+    : resolution === 'qhd'
+    ? `PixelDrop-2K-QHD-${cleanId}.jpg`
     : resolution === 'original'
     ? `PixelDrop-4K-${cleanId}${rawExt}`
     : `PixelDrop-4K-${cleanId}-${resolution}${rawExt}`;
 
-  onProgress?.(isPhoneProfile ? 'Optimizing wallpaper for your phone...' : 'Contacting high-speed download proxy...');
+  onProgress?.(
+    shouldOptimizeJpeg
+      ? `Preparing ${resolution === 'mobile' ? 'Mobile HD' : resolution === 'fhd' ? 'Full HD 1080p' : 'QHD 2K'} image...`
+      : 'Contacting high-speed download proxy...'
+  );
 
   const primaryUrl = targetUrl || fallbackUrl;
   const fallbackParam = fallbackUrl && fallbackUrl !== primaryUrl ? `&fallback=${encodeURIComponent(fallbackUrl)}` : '';
   const mobileParam = isPhoneProfile ? '&mobile=1' : '';
-  const proxyUrl = `/api/download?url=${encodeURIComponent(primaryUrl)}${fallbackParam}${mobileParam}&filename=${encodeURIComponent(filename)}`;
+  const maxWParam = maxDimensionForProfile > 0 ? `&maxw=${maxDimensionForProfile}` : '';
+  const proxyUrl = `/api/download?url=${encodeURIComponent(primaryUrl)}${fallbackParam}${mobileParam}${maxWParam}&filename=${encodeURIComponent(filename)}`;
 
   try {
     const response = await fetch(proxyUrl);
     if (response.ok) {
       const rawBlob = await response.blob();
       if (rawBlob.size > 0) {
-        if (isPhoneProfile) {
-          onProgress?.('Converting to phone-compatible HD JPEG...');
-          const safePhoneBlob = await convertBlobToPhoneSafeJpeg(rawBlob, MOBILE_MAX_DIMENSION);
-          triggerBlobSave(safePhoneBlob, filename);
-          onProgress?.('Saved phone-ready HD wallpaper!');
+        if (shouldOptimizeJpeg) {
+          onProgress?.(
+            resolution === 'mobile'
+              ? 'Optimizing phone-safe JPEG...'
+              : `Sizing ${resolution === 'qhd' ? '2K QHD' : '1080p Full HD'} JPEG...`
+          );
+          const safeBlob = await convertBlobToPhoneSafeJpeg(rawBlob, maxDimensionForProfile);
+          triggerBlobSave(safeBlob, filename);
+          onProgress?.(
+            resolution === 'mobile'
+              ? 'Saved Mobile HD wallpaper!'
+              : resolution === 'fhd'
+              ? 'Saved Full HD 1080p wallpaper!'
+              : 'Saved QHD 2K wallpaper!'
+          );
           return;
         }
 
@@ -389,8 +429,8 @@ export async function downloadWallpaperDirectly(
   // Fallback: Direct Proxy Link Trigger
   onProgress?.('Starting download stream...');
   const streamUrl =
-    isPhoneProfile && fallbackUrl
-      ? `/api/download?url=${encodeURIComponent(fallbackUrl)}&mobile=1&filename=${encodeURIComponent(filename)}`
+    shouldOptimizeJpeg && fallbackUrl
+      ? `/api/download?url=${encodeURIComponent(fallbackUrl)}${mobileParam}${maxWParam}&filename=${encodeURIComponent(filename)}`
       : proxyUrl;
 
   const proxyLink = document.createElement('a');

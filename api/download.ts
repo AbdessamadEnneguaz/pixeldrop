@@ -8,18 +8,20 @@
 
 const MAX_VERCEL_BYTES = 4_200_000;
 
-function sanitizeTargetUrl(rawUrl: string, isMobile: boolean): string {
+function sanitizeTargetUrl(rawUrl: string, isMobile: boolean, maxWidth?: number): string {
   let targetUrl = rawUrl.trim();
   if (!targetUrl) return '';
+
+  const effectiveWidth = maxWidth && maxWidth > 0 ? maxWidth : isMobile ? 1440 : 0;
 
   if (targetUrl.includes('images.unsplash.com')) {
     try {
       const urlObj = new URL(targetUrl);
       urlObj.searchParams.delete('auto');
       urlObj.searchParams.set('fm', 'jpg');
-      if (isMobile) {
-        urlObj.searchParams.set('w', '1440');
-        urlObj.searchParams.set('q', '90');
+      if (effectiveWidth > 0) {
+        urlObj.searchParams.set('w', String(effectiveWidth));
+        urlObj.searchParams.set('q', '92');
       } else if (!urlObj.searchParams.has('q')) {
         urlObj.searchParams.set('q', '95');
       }
@@ -27,9 +29,9 @@ function sanitizeTargetUrl(rawUrl: string, isMobile: boolean): string {
     } catch {
       targetUrl = targetUrl.replace(/auto=format/g, 'fm=jpg');
     }
-  } else if (isMobile && targetUrl.includes('images.pexels.com')) {
+  } else if (effectiveWidth > 0 && targetUrl.includes('images.pexels.com')) {
     const cleanBase = targetUrl.split('?')[0];
-    targetUrl = `${cleanBase}?auto=compress&cs=tinysrgb&w=1440&q=90`;
+    targetUrl = `${cleanBase}?auto=compress&cs=tinysrgb&w=${effectiveWidth}&q=92`;
   }
 
   return targetUrl;
@@ -110,14 +112,16 @@ export default async function handler(req: any, res: any) {
     const rawUrl = (req.query?.url || '') as string;
     const rawFallback = (req.query?.fallback || '') as string;
     const isMobile = req.query?.mobile === '1' || req.query?.mobile === 'true';
+    const parsedMaxW = parseInt((req.query?.maxw || '0') as string, 10);
+    const maxWidth = Number.isFinite(parsedMaxW) && parsedMaxW > 0 ? Math.min(parsedMaxW, 3840) : 0;
     let filename = ((req.query?.filename || 'PixelDrop-HD.jpg') as string).trim();
 
     if (!rawUrl) {
       return res.status(400).send('Missing url parameter');
     }
 
-    const targetUrl = sanitizeTargetUrl(rawUrl, isMobile);
-    const fallbackUrl = sanitizeTargetUrl(rawFallback, isMobile);
+    const targetUrl = sanitizeTargetUrl(rawUrl, isMobile, maxWidth);
+    const fallbackUrl = sanitizeTargetUrl(rawFallback, isMobile, maxWidth);
 
     let result = await fetchValidImageBuffer(targetUrl);
 

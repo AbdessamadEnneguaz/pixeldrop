@@ -125,6 +125,9 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   const [modalSrcIdx, setModalSrcIdx] = useState(0);
   const modalImgSrc = modalCandidates[modalSrcIdx] || null;
 
+  const [selectedResolution, setSelectedResolution] = useState<DownloadResolution>(() =>
+    getDefaultDownloadResolution()
+  );
   const [showResDropdown, setShowResDropdown] = useState(false);
   const [showDesktopModal, setShowDesktopModal] = useState(false);
   const [isSettingPhone, setIsSettingPhone] = useState(false);
@@ -136,6 +139,16 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     | { type: 'desktop-bat' }
     | null
   >(null);
+
+  const resolutionLabelMap: Record<DownloadResolution, string> = {
+    mobile: 'Mobile HD',
+    fhd: 'Full HD 1080p',
+    qhd: 'QHD 2K',
+    original: 'Original 4K',
+    desktop: 'Desktop 16:9',
+    tablet: 'Tablet 4:3',
+    '4k': 'Ultra HD 4K',
+  };
 
   useEffect(() => {
     setHasWebShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
@@ -710,7 +723,7 @@ exit
                 <button
                   id="btn-modal-free-download"
                   type="button"
-                  onClick={() => handleDownload(getDefaultDownloadResolution())}
+                  onClick={() => handleDownload(selectedResolution)}
                   disabled={downloadingRes !== null}
                   className="western-btn-frame px-3.5 sm:px-4 py-2 bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs sm:text-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
@@ -719,7 +732,7 @@ exit
                   ) : (
                     <Download className="w-4 h-4 stroke-[2.3]" />
                   )}
-                  <span>{isMobileDevice() ? 'Download Phone HD' : 'Download HD'}</span>
+                  <span>{resolutionLabelMap[selectedResolution]}</span>
                 </button>
                 <button
                   type="button"
@@ -736,59 +749,45 @@ exit
                   <div className="px-2 py-1 text-[11px] font-semibold text-[#5e432c] dark:text-[#b59d7d] font-western-mono">
                     Select Resolution
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDownload('mobile')}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <div className="font-semibold">Phone HD (All Phones)</div>
-                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">≤ 1920px Safe JPEG</div>
-                    </div>
-                    <span className="text-[10px] font-western-mono font-bold text-[#8f341b] dark:text-[#d49a3a]">
-                      Phone
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDownload('original')}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <div className="font-semibold">Original (4K Raw)</div>
-                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">
-                        {wallpaper.width} × {wallpaper.height}
+                  {(
+                    [
+                      { id: 'mobile', name: 'Mobile HD', sub: '≤ 1920px Phone-Safe JPEG', badge: 'Phone' },
+                      { id: 'fhd', name: 'Full HD 1080p', sub: '1920px Max · Low Memory', badge: '1080p' },
+                      { id: 'qhd', name: 'QHD 2K', sub: '2560px Max · High Detail', badge: '2K' },
+                      {
+                        id: 'original',
+                        name: 'Original 4K',
+                        sub: `${wallpaper.width} × ${wallpaper.height} Raw`,
+                        badge: '4K',
+                      },
+                      { id: 'desktop', name: 'Desktop 16:9', sub: '3840 × 2160 UHD Crop', badge: '16:9' },
+                      { id: 'tablet', name: 'Tablet 4:3', sub: '2048 × 1536 Retina', badge: '4:3' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedResolution(opt.id);
+                        handleDownload(opt.id);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                        selectedResolution === opt.id
+                          ? 'bg-[#e8d6b6] dark:bg-[#2a1e14] font-semibold'
+                          : 'hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14]'
+                      }`}
+                    >
+                      <div>
+                        <div className="font-semibold">{opt.name}</div>
+                        <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">
+                          {opt.sub}
+                        </div>
                       </div>
-                    </div>
-                    <span className="text-[10px] font-western-mono font-bold text-[#5e432c] dark:text-[#b59d7d]">
-                      PC/Pro
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDownload('desktop')}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <div className="font-semibold">Desktop 16:9</div>
-                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">3840 × 2160 UHD</div>
-                    </div>
-                    <Monitor className="w-3.5 h-3.5 opacity-60" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDownload('tablet')}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <div className="font-semibold">Tablet 4:3</div>
-                      <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">2048 × 1536 Retina</div>
-                    </div>
-                    <Tablet className="w-3.5 h-3.5 opacity-60" />
-                  </button>
+                      <span className="text-[10px] font-western-mono font-bold text-[#8f341b] dark:text-[#d49a3a]">
+                        {opt.badge}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
@@ -1174,72 +1173,137 @@ exit
             </div>
           </div>
 
-          {/* Download Formats Grid */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Interactive Resolution Selector & Download Panel */}
+          <div className="space-y-3 p-4 rounded-xl bg-[#f4ead5] dark:bg-[#1e150d] border-2 border-[#c9b086] dark:border-[#3c2b1c]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-[#24160b] dark:text-[#f5ead6] flex items-center gap-1.5 font-western-display">
-                <Download className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
-                <span>Download by Screen Size</span>
+                <Sliders className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
+                <span>Choose Download Resolution</span>
               </span>
-              {downloadStatus && (
-                <span className="text-xs font-western-mono text-[#8f341b] dark:text-[#d49a3a]">{downloadStatus}</span>
+              {downloadStatus ? (
+                <span className="text-xs font-western-mono text-[#8f341b] dark:text-[#d49a3a] font-semibold">
+                  {downloadStatus}
+                </span>
+              ) : (
+                <span className="text-[11px] font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
+                  {isMobileDevice()
+                    ? 'Mobile HD & 1080p prevent phone memory overload'
+                    : `Native Master: ${wallpaper.width} × ${wallpaper.height}`}
+                </span>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <div
+              role="radiogroup"
+              aria-label="Download resolution selector"
+              className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+            >
+              {(
+                [
+                  {
+                    id: 'mobile',
+                    title: 'Mobile HD',
+                    spec: '≤ 1920px · ~0.6 MB',
+                    badge: 'Phone Safe',
+                  },
+                  {
+                    id: 'fhd',
+                    title: 'Full HD 1080p',
+                    spec: '1920px Max · Low RAM',
+                    badge: '1080p',
+                  },
+                  {
+                    id: 'qhd',
+                    title: 'QHD 2K',
+                    spec: '2560px Max · Crisp',
+                    badge: '2K',
+                  },
+                  {
+                    id: 'original',
+                    title: 'Original 4K',
+                    spec: `${wallpaper.width}×${wallpaper.height} Raw`,
+                    badge: '4K Master',
+                  },
+                ] as const
+              ).map((option) => {
+                const isSelected = selectedResolution === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setSelectedResolution(option.id)}
+                    className={`western-btn-frame p-3 rounded-xl text-left transition-all cursor-pointer border-2 flex flex-col justify-between gap-1.5 ${
+                      isSelected
+                        ? 'bg-[#efe1c6] dark:bg-[#2d2014] border-[#8f341b] dark:border-[#d49a3a] shadow-sm'
+                        : 'bg-[#f8efe0] hover:bg-[#efe1c6] dark:bg-[#160f0a] dark:hover:bg-[#241a11] border-[#c9b086] dark:border-[#38281a]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-bold text-xs text-[#24160b] dark:text-[#f5ead6]">
+                        {option.title}
+                      </span>
+                      <span
+                        className={`text-[10px] font-western-mono font-bold ${
+                          isSelected
+                            ? 'text-[#8f341b] dark:text-[#d49a3a]'
+                            : 'text-[#5e432c] dark:text-[#b59d7d]'
+                        }`}
+                      >
+                        {isSelected ? '✓ Active' : option.badge}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
+                      {option.spec}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
               <button
+                id="btn-modal-download-selected"
                 type="button"
-                onClick={() => handleDownload('mobile')}
+                onClick={() => handleDownload(selectedResolution)}
                 disabled={downloadingRes !== null}
-                className="p-3 rounded-xl bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
+                className="western-btn-frame flex-1 py-2.5 px-4 rounded-xl bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] border-2 border-[#6e2410] dark:border-[#f3d8a8]/65 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-sm"
               >
-                <div className="text-left">
-                  <div className="font-bold">Phone HD (All Phones)</div>
-                  <div className="text-[10px] opacity-90 font-western-mono">≤ 1920px Safe JPEG</div>
-                </div>
-                <Smartphone className="w-4 h-4" />
+                <Download className="w-4 h-4 stroke-[2.3]" />
+                <span>
+                  {downloadingRes
+                    ? `Downloading ${resolutionLabelMap[downloadingRes]}...`
+                    : `Download ${resolutionLabelMap[selectedResolution]}`}
+                </span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => handleDownload('original')}
-                disabled={downloadingRes !== null}
-                className="p-3 rounded-xl bg-[#f4ead5] hover:bg-[#e8d6b6] dark:bg-[#231910] dark:hover:bg-[#2e2116] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
-              >
-                <div className="text-left">
-                  <div>Original 4K</div>
-                  <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">
-                    {wallpaper.width} × {wallpaper.height} (PC/Pro)
-                  </div>
-                </div>
-                <Download className="w-4 h-4 opacity-70" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDownload('desktop')}
-                disabled={downloadingRes !== null}
-                className="p-3 rounded-xl bg-[#f4ead5] hover:bg-[#e8d6b6] dark:bg-[#231910] dark:hover:bg-[#2e2116] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
-              >
-                <div className="text-left">
-                  <div>Desktop 16:9</div>
-                  <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">3840 × 2160 UHD</div>
-                </div>
-                <Monitor className="w-4 h-4 opacity-70" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDownload('tablet')}
-                disabled={downloadingRes !== null}
-                className="p-3 rounded-xl bg-[#f4ead5] hover:bg-[#e8d6b6] dark:bg-[#231910] dark:hover:bg-[#2e2116] text-[#24160b] dark:text-[#f5ead6] border border-[#c9b086] dark:border-[#38281a] font-semibold text-xs flex items-center justify-between transition-colors cursor-pointer"
-              >
-                <div className="text-left">
-                  <div>Tablet 4:3</div>
-                  <div className="text-[10px] text-[#5e432c] dark:text-[#b59d7d] font-western-mono">2048 × 1536 Retina</div>
-                </div>
-                <Tablet className="w-4 h-4 opacity-70" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedResolution('desktop');
+                    handleDownload('desktop');
+                  }}
+                  disabled={downloadingRes !== null}
+                  className="western-btn-frame flex-1 sm:flex-initial py-2.5 px-3 rounded-xl bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#24160b] dark:text-[#f5ead6] border-2 border-[#c9b086] dark:border-[#3c2b1c] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  <span>16:9</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedResolution('tablet');
+                    handleDownload('tablet');
+                  }}
+                  disabled={downloadingRes !== null}
+                  className="western-btn-frame flex-1 sm:flex-initial py-2.5 px-3 rounded-xl bg-[#efe1c6] hover:bg-[#e4cfa7] dark:bg-[#261b12] dark:hover:bg-[#332418] text-[#24160b] dark:text-[#f5ead6] border-2 border-[#c9b086] dark:border-[#3c2b1c] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Tablet className="w-3.5 h-3.5" />
+                  <span>4:3</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1430,20 +1494,53 @@ exit
               </div>
 
               <p className="text-xs sm:text-sm text-[#5e432c] dark:text-[#c9b496] leading-relaxed">
-                Click the button below to visit our featured sponsor partner. Your free high-resolution{' '}
+                Click the button below to visit our featured sponsor partner. Your free{' '}
                 <span className="font-semibold text-[#24160b] dark:text-[#f5ead6]">
                   {pendingSponsoredAction.type === 'phone'
-                    ? 'Phone-Ready HD Wallpaper'
+                    ? 'Mobile HD Wallpaper'
                     : pendingSponsoredAction.type === 'desktop-bat'
                     ? 'Desktop Auto-Setter Script'
-                    : pendingSponsoredAction.resolution === 'mobile'
-                    ? 'Phone-Ready HD Wallpaper'
-                    : pendingSponsoredAction.resolution === 'original'
-                    ? 'Original 4K Master'
-                    : `${pendingSponsoredAction.resolution.toUpperCase()} Edition`}
+                    : resolutionLabelMap[pendingSponsoredAction.resolution]}
                 </span>{' '}
                 starts downloading automatically right after you click.
               </p>
+
+              {pendingSponsoredAction.type === 'download' && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-western-mono text-[#5e432c] dark:text-[#b59d7d] block">
+                    Resolution (adjust if needed):
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'mobile', label: 'Mobile HD' },
+                        { id: 'fhd', label: '1080p FHD' },
+                        { id: 'qhd', label: 'QHD 2K' },
+                        { id: 'original', label: 'Original 4K' },
+                      ] as const
+                    ).map((resOpt) => {
+                      const active = pendingSponsoredAction.resolution === resOpt.id;
+                      return (
+                        <button
+                          key={resOpt.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedResolution(resOpt.id);
+                            setPendingSponsoredAction({ type: 'download', resolution: resOpt.id });
+                          }}
+                          className={`western-btn-frame px-2 py-1.5 rounded-lg text-[11px] font-semibold border-2 cursor-pointer whitespace-nowrap ${
+                            active
+                              ? 'bg-[#8f341b] text-[#fffaf0] border-[#6e2410] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8]/65'
+                              : 'bg-[#efe1c6] hover:bg-[#e5d1ac] dark:bg-[#241a11] dark:hover:bg-[#312317] text-[#24160b] dark:text-[#f5ead6] border-[#c9b086] dark:border-[#3c2b1c]'
+                          }`}
+                        >
+                          {resOpt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="pt-1 flex flex-col gap-2.5">
                 <a
@@ -1459,9 +1556,7 @@ exit
                       ? 'Continue & Set Phone Wallpaper'
                       : pendingSponsoredAction.type === 'desktop-bat'
                       ? 'Continue & Download Script'
-                      : pendingSponsoredAction.resolution === 'mobile'
-                      ? 'Continue & Download Phone HD'
-                      : 'Continue & Download Free 4K'}
+                      : `Continue & Download ${resolutionLabelMap[pendingSponsoredAction.resolution]}`}
                   </span>
                   <ExternalLink className="w-4 h-4 shrink-0" />
                 </a>
