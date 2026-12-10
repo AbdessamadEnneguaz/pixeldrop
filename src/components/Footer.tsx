@@ -166,7 +166,21 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         <div className="pt-6 border-t border-[#c9b086]/60 dark:border-[#38281a] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5e432c] dark:text-[#b59d7d]">
-          <p>© {currentYear} PixelDrop. Free 4K wallpapers for desktop and mobile.</p>
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
+            <p>© {currentYear} PixelDrop. Free 4K wallpapers for desktop and mobile.</p>
+            <span className="hidden sm:inline" aria-hidden="true">·</span>
+            <p>
+              Designed by{' '}
+              <a
+                href="https://abdessamad-enneguaz.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#8f341b] dark:text-[#d49a3a] hover:underline"
+              >
+                Abdessamad
+              </a>
+            </p>
+          </div>
           <div className="flex items-center gap-3">
             <button type="button" onClick={() => handleLegalClick('privacy', '/privacy')} className="hover:underline cursor-pointer">
               Privacy
