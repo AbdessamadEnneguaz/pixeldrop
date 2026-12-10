@@ -684,12 +684,21 @@ async function startServer() {
       }
 
       const candidates: string[] = [targetUrl];
-      if (hostname.includes('pinimg.com') && targetUrl.includes('/originals/')) {
-        if (targetUrl.toLowerCase().endsWith('.jpg')) {
-          candidates.push(targetUrl.replace(/\.jpg$/i, '.png'));
-          candidates.push(targetUrl.replace(/\.jpg$/i, '.webp'));
+      if (hostname.includes('pinimg.com')) {
+        if (targetUrl.includes('/originals/')) {
+          if (targetUrl.toLowerCase().endsWith('.jpg')) {
+            candidates.push(targetUrl.replace(/\.jpg$/i, '.png'));
+            candidates.push(targetUrl.replace(/\.jpg$/i, '.webp'));
+          }
+          candidates.push(targetUrl.replace('/originals/', '/736x/'));
+          candidates.push(targetUrl.replace('/originals/', '/474x/'));
+        } else if (targetUrl.includes('/474x/')) {
+          candidates.push(targetUrl.replace('/474x/', '/736x/'));
+          candidates.push(targetUrl.replace('/474x/', '/236x/'));
+        } else if (targetUrl.includes('/736x/')) {
+          candidates.push(targetUrl.replace('/736x/', '/474x/'));
+          candidates.push(targetUrl.replace('/736x/', '/236x/'));
         }
-        candidates.push(targetUrl.replace('/originals/', '/736x/'));
       }
 
       let finalBuffer: Buffer | null = null;
@@ -697,11 +706,13 @@ async function startServer() {
       let lastStatus = 502;
 
       for (const candidateUrl of candidates) {
-        let upstream = await fetch(candidateUrl, { headers });
+        let upstream = await fastFetch(candidateUrl, { headers }, 8000);
         if (!upstream.ok && headers['Referer']) {
-          upstream = await fetch(candidateUrl, {
-            headers: { 'User-Agent': headers['User-Agent'], Accept: headers['Accept'] },
-          });
+          upstream = await fastFetch(
+            candidateUrl,
+            { headers: { 'User-Agent': headers['User-Agent'], Accept: headers['Accept'] } },
+            8000
+          );
         }
         lastStatus = upstream.status;
         if (!upstream.ok) continue;

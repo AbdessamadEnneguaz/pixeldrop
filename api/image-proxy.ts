@@ -75,14 +75,22 @@ export default async function handler(req: any, res: any) {
     const headers = buildHeadersForHost(hostname);
     const candidates: string[] = [targetUrl];
 
-    // If a Pinterest /originals/ URL returns 404/403 (e.g. original uploaded as .png or restricted),
-    // try alternate original extension and high-res /736x/ fallback automatically.
-    if (hostname.includes('pinimg.com') && targetUrl.includes('/originals/')) {
-      if (targetUrl.toLowerCase().endsWith('.jpg')) {
-        candidates.push(targetUrl.replace(/\.jpg$/i, '.png'));
-        candidates.push(targetUrl.replace(/\.jpg$/i, '.webp'));
+    // Try alternate extensions & sizes for Pinterest CDN (handles .png/.webp originals or missing resize variants)
+    if (hostname.includes('pinimg.com')) {
+      if (targetUrl.includes('/originals/')) {
+        if (targetUrl.toLowerCase().endsWith('.jpg')) {
+          candidates.push(targetUrl.replace(/\.jpg$/i, '.png'));
+          candidates.push(targetUrl.replace(/\.jpg$/i, '.webp'));
+        }
+        candidates.push(targetUrl.replace('/originals/', '/736x/'));
+        candidates.push(targetUrl.replace('/originals/', '/474x/'));
+      } else if (targetUrl.includes('/474x/')) {
+        candidates.push(targetUrl.replace('/474x/', '/736x/'));
+        candidates.push(targetUrl.replace('/474x/', '/236x/'));
+      } else if (targetUrl.includes('/736x/')) {
+        candidates.push(targetUrl.replace('/736x/', '/474x/'));
+        candidates.push(targetUrl.replace('/736x/', '/236x/'));
       }
-      candidates.push(targetUrl.replace('/originals/', '/736x/'));
     }
 
     let finalBuffer: Buffer | null = null;

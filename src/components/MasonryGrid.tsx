@@ -14,6 +14,7 @@ interface MasonryGridProps {
   onResetSearch: () => void;
   onOpenPrivacyModal?: () => void;
   onLoadMore: () => void;
+  onImageDead?: (id: string) => void;
 }
 
 interface PlacementCache {
@@ -32,6 +33,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
   onToggleFavorite,
   onResetSearch,
   onLoadMore,
+  onImageDead,
 }) => {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const loadingLockRef = useRef(false);
@@ -232,6 +234,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
                 isFavorite={favorites.includes(wallpaper.id)}
                 onSelect={onSelect}
                 onToggleFavorite={onToggleFavorite}
+                onImageDead={onImageDead}
               />
             ))}
           </div>

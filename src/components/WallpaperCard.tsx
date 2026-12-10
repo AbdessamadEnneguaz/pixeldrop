@@ -11,6 +11,7 @@ interface WallpaperCardProps {
   priority?: boolean;
   onSelect: (wallpaper: Wallpaper, initialPreviewMode?: 'raw' | 'phone' | 'desktop') => void;
   onToggleFavorite: (id: string, e: React.MouseEvent) => void;
+  onImageDead?: (id: string) => void;
 }
 
 export const WallpaperCard: React.FC<WallpaperCardProps> = ({
@@ -19,32 +20,42 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
   priority = false,
   onSelect,
   onToggleFavorite,
+  onImageDead,
 }) => {
-  // Ordered deduplicated candidate URLs + server proxy fallback for hotlink/CORS recovery
+  // Ordered candidates: 1 fast direct thumbnail, immediate server proxy fallback (recovers blocked/hotlink CDNs in 1 hop), then alternate sizes
   const candidateSources = useMemo(() => {
     const raw = [
       wallpaper?.rawSrc?.medium,
       wallpaper?.thumbUrl,
       wallpaper?.rawSrc?.large,
       wallpaper?.imageUrl,
-      wallpaper?.rawSrc?.small,
       wallpaper?.url,
     ].filter((u): u is string => Boolean(u && typeof u === 'string' && u.startsWith('http')));
 
     const deduped = Array.from(new Set(raw));
-    const proxyCandidates: string[] = [];
-    if (deduped[0]) {
-      proxyCandidates.push(`/api/image-proxy?url=${encodeURIComponent(deduped[0])}`);
+    if (deduped.length === 0) return [];
+
+    const primaryThumb = deduped[0];
+    const secondaryThumb = deduped[1];
+    const ordered: string[] = [
+      primaryThumb,
+      `/api/image-proxy?url=${encodeURIComponent(primaryThumb)}`,
+    ];
+
+    if (secondaryThumb && secondaryThumb !== primaryThumb) {
+      ordered.push(secondaryThumb);
+      ordered.push(`/api/image-proxy?url=${encodeURIComponent(secondaryThumb)}`);
     }
-    if (wallpaper?.url && wallpaper.url !== deduped[0] && wallpaper.url.startsWith('http')) {
-      proxyCandidates.push(`/api/image-proxy?url=${encodeURIComponent(wallpaper.url)}`);
+
+    if (wallpaper?.url && wallpaper.url.startsWith('http') && wallpaper.url !== primaryThumb && wallpaper.url !== secondaryThumb) {
+      ordered.push(`/api/image-proxy?url=${encodeURIComponent(wallpaper.url)}`);
     }
-    return [...deduped, ...proxyCandidates];
+
+    return Array.from(new Set(ordered));
   }, [
     wallpaper?.id,
     wallpaper?.rawSrc?.medium,
     wallpaper?.rawSrc?.large,
-    wallpaper?.rawSrc?.small,
     wallpaper?.thumbUrl,
     wallpaper?.imageUrl,
     wallpaper?.url,
@@ -53,11 +64,37 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
   const [sourceIndex, setSourceIndex] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
   const [allFailed, setAllFailed] = useState(candidateSources.length === 0);
+  const [isNearViewport, setIsNearViewport] = useState(priority);
   const [quickDownloading, setQuickDownloading] = useState(false);
   const [, setSponsorTick] = useState(0);
+  const cardRef = useRef<HTMLElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   const currentSrc = candidateSources[sourceIndex] || null;
+
+  // Track when card approaches viewport so offscreen lazy cards never time out before browser starts loading them
+  useEffect(() => {
+    if (priority) {
+      setIsNearViewport(true);
+      return;
+    }
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setIsNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setIsNearViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '850px 0px', threshold: 0 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [priority, wallpaper?.id]);
 
   // Reset when wallpaper changes
   useEffect(() => {
@@ -74,9 +111,9 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     }
   }, [currentSrc]);
 
-  // Stall watchdog: if CDN hangs > 6s without loading or firing error, advance to next fallback / proxy
+  // Stall watchdog: starts ONLY once card is near/in viewport (9s per attempt)
   useEffect(() => {
-    if (isLoaded || allFailed || !currentSrc) return;
+    if (!isNearViewport || isLoaded || allFailed || !currentSrc) return;
     const timer = window.setTimeout(() => {
       setSourceIndex((prev) => {
         if (prev + 1 < candidateSources.length) {
@@ -85,9 +122,15 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
         setAllFailed(true);
         return prev;
       });
-    }, 6000);
+    }, 9000);
     return () => window.clearTimeout(timer);
-  }, [currentSrc, isLoaded, allFailed, candidateSources.length]);
+  }, [isNearViewport, currentSrc, isLoaded, allFailed, candidateSources.length]);
+
+  useEffect(() => {
+    if (allFailed && wallpaper?.id && onImageDead) {
+      onImageDead(wallpaper.id);
+    }
+  }, [allFailed, wallpaper?.id, onImageDead]);
 
   const handleImageError = () => {
     setIsLoaded(false);
@@ -137,6 +180,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
 
   return (
     <article
+      ref={cardRef}
       id={`wallpaper-card-${wallpaper.id}`}
       onClick={() => onSelect(wallpaper, 'raw')}
       tabIndex={0}
@@ -186,12 +230,12 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
         )}
 
         {/* Resilient Wallpaper Image */}
-        {currentSrc && !allFailed && (
+        {currentSrc && !allFailed && (isNearViewport || priority) && (
           <img
             ref={imgRef}
             src={currentSrc}
             alt={seoAltText}
-            loading={priority ? 'eager' : 'lazy'}
+            loading="eager"
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"

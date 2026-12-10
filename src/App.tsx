@@ -106,6 +106,7 @@ export default function App() {
 
   // Infinite Scroll & Wallpapers State
   const [wallpapers, setWallpapers] = useState<Wallpaper[]>([]);
+  const [deadImageIds, setDeadImageIds] = useState<Set<string>>(() => new Set());
   const [page, setPage] = useState(1);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -216,6 +217,7 @@ export default function App() {
       );
 
       setWallpapers(res.wallpapers);
+      setDeadImageIds(new Set());
       setPage(1);
       setHasMore(res.hasMore);
       setTotalIndexed(res.total);
@@ -291,9 +293,20 @@ export default function App() {
     setDeviceMode('all');
   }, []);
 
+  const handleImageDead = useCallback((id: string) => {
+    setDeadImageIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
+
   // Filtered Wallpapers computation: never collapse results to tiny counts; prioritize matching orientation first
   const filteredWallpapers = useMemo(() => {
-    let list = wallpapers;
+    let list = deadImageIds.size > 0
+      ? wallpapers.filter((w) => !deadImageIds.has(w.id))
+      : wallpapers;
 
     if (activeTab === 'favorites') {
       list = list.filter((w) => favorites.includes(w.id));
@@ -336,7 +349,7 @@ export default function App() {
     }
 
     return list;
-  }, [wallpapers, activeTab, orientation, favorites, selectedResolution]);
+  }, [wallpapers, deadImageIds, activeTab, orientation, favorites, selectedResolution]);
 
   const handleNextWallpaper = useCallback(() => {
     if (!selectedWallpaper || filteredWallpapers.length === 0) return;
@@ -550,6 +563,7 @@ export default function App() {
           }}
           onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
           onLoadMore={handleLoadMore}
+          onImageDead={handleImageDead}
         />
       </main>
 

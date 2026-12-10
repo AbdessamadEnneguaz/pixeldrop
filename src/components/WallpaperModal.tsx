@@ -99,19 +99,20 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
 
   const modalCandidates = React.useMemo(() => {
     if (!wallpaper) return [];
-    const raw = [
-      wallpaper.fullUrl,
-      wallpaper.url,
-      wallpaper.rawSrc?.large2x,
-      wallpaper.rawSrc?.large,
-      wallpaper.imageUrl,
-      wallpaper.thumbUrl,
-    ].filter((u): u is string => Boolean(u && typeof u === 'string' && u.startsWith('http')));
-    const deduped = Array.from(new Set(raw));
-    const proxyList = deduped
-      .slice(0, 2)
-      .map((u) => `/api/image-proxy?url=${encodeURIComponent(u)}`);
-    return [...deduped, ...proxyList];
+    const primaryFull = wallpaper.fullUrl || wallpaper.url || wallpaper.rawSrc?.large2x;
+    const primaryThumb = wallpaper.thumbUrl || wallpaper.rawSrc?.large || wallpaper.imageUrl || wallpaper.rawSrc?.medium;
+    const ordered: string[] = [];
+
+    if (primaryFull && primaryFull.startsWith('http')) {
+      ordered.push(primaryFull);
+      ordered.push(`/api/image-proxy?url=${encodeURIComponent(primaryFull)}`);
+    }
+    if (primaryThumb && primaryThumb.startsWith('http') && primaryThumb !== primaryFull) {
+      ordered.push(primaryThumb);
+      ordered.push(`/api/image-proxy?url=${encodeURIComponent(primaryThumb)}`);
+    }
+
+    return Array.from(new Set(ordered));
   }, [
     wallpaper?.id,
     wallpaper?.fullUrl,
@@ -120,6 +121,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     wallpaper?.thumbUrl,
     wallpaper?.rawSrc?.large2x,
     wallpaper?.rawSrc?.large,
+    wallpaper?.rawSrc?.medium,
   ]);
 
   const [modalSrcIdx, setModalSrcIdx] = useState(0);
@@ -285,6 +287,19 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
       setImageLoaded(true);
     }
   }, [modalImgSrc, previewMode]);
+
+  // Modal stall watchdog: if 4K CDN URL stalls > 9s, immediately advance to /api/image-proxy or crisp thumbnail fallback
+  useEffect(() => {
+    if (imageLoaded || !modalImgSrc) return;
+    const timer = window.setTimeout(() => {
+      if (modalSrcIdx + 1 < modalCandidates.length) {
+        setModalSrcIdx((i) => i + 1);
+      } else {
+        setImageLoaded(true);
+      }
+    }, 9000);
+    return () => window.clearTimeout(timer);
+  }, [imageLoaded, modalImgSrc, modalSrcIdx, modalCandidates.length]);
 
   // Fetch related wallpapers
   useEffect(() => {
@@ -972,10 +987,20 @@ exit
               </div>
             )}
 
+            {!imageLoaded && (wallpaper.thumbUrl || wallpaper.thumbnail) && (
+              <img
+                src={wallpaper.thumbUrl || wallpaper.thumbnail}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                className="max-h-[58vh] w-auto max-w-full rounded-lg object-contain blur-sm opacity-60 scale-[0.99] pointer-events-none select-none"
+              />
+            )}
+
             {!imageLoaded && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 pointer-events-none">
-                <CompassRoseIcon className="w-8 h-8 text-[#8f341b]/60 dark:text-[#d49a3a]/60 animate-spin" />
-                <span className="text-xs font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 pointer-events-none z-20">
+                <CompassRoseIcon className="w-8 h-8 text-[#8f341b] dark:text-[#d49a3a] animate-spin drop-shadow" />
+                <span className="text-xs font-western-mono text-[#24160b] dark:text-[#f8efe0] bg-[#f8efe0]/85 dark:bg-[#140e09]/85 px-2.5 py-1 rounded-md">
                   Loading high-resolution preview...
                 </span>
               </div>
