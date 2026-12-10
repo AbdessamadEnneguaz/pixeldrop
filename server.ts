@@ -566,27 +566,45 @@ async function startServer() {
         headers['Referer'] = 'https://www.pinterest.com/';
       }
 
-      let upstream = await fetch(targetUrl, { headers });
-      if (!upstream.ok && headers['Referer']) {
-        upstream = await fetch(targetUrl, {
-          headers: { 'User-Agent': headers['User-Agent'], Accept: headers['Accept'] },
-        });
+      const candidates: string[] = [targetUrl];
+      if (hostname.includes('pinimg.com') && targetUrl.includes('/originals/')) {
+        if (targetUrl.toLowerCase().endsWith('.jpg')) {
+          candidates.push(targetUrl.replace(/\.jpg$/i, '.png'));
+          candidates.push(targetUrl.replace(/\.jpg$/i, '.webp'));
+        }
+        candidates.push(targetUrl.replace('/originals/', '/736x/'));
       }
 
-      if (!upstream.ok) {
-        return res.status(upstream.status).send('Upstream image unavailable');
+      let finalBuffer: Buffer | null = null;
+      let finalContentType = 'image/jpeg';
+      let lastStatus = 502;
+
+      for (const candidateUrl of candidates) {
+        let upstream = await fetch(candidateUrl, { headers });
+        if (!upstream.ok && headers['Referer']) {
+          upstream = await fetch(candidateUrl, {
+            headers: { 'User-Agent': headers['User-Agent'], Accept: headers['Accept'] },
+          });
+        }
+        lastStatus = upstream.status;
+        if (!upstream.ok) continue;
+
+        const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+        if (!contentType.startsWith('image/')) continue;
+
+        finalBuffer = Buffer.from(await upstream.arrayBuffer());
+        finalContentType = contentType;
+        break;
       }
 
-      const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-      if (!contentType.startsWith('image/')) {
-        return res.status(502).send('Upstream did not return an image');
+      if (!finalBuffer) {
+        return res.status(lastStatus >= 400 ? lastStatus : 502).send('Upstream image unavailable');
       }
 
-      const buffer = Buffer.from(await upstream.arrayBuffer());
-      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Type', finalContentType);
       res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
       res.setHeader('Access-Control-Allow-Origin', '*');
-      return res.send(buffer);
+      return res.send(finalBuffer);
     } catch (err) {
       console.error('Error in /api/image-proxy:', err);
       return res.status(502).send('Proxy error');
@@ -699,9 +717,18 @@ async function startServer() {
       };
 
       const targetUrl = sanitizeUrl(rawUrl);
-      const fallbackUrl = sanitizeUrl(rawFallback);
+      const autoPinterestFallback =
+        !rawFallback && targetUrl.includes('pinimg.com') && targetUrl.includes('/originals/')
+          ? targetUrl.replace('/originals/', '/736x/')
+          : rawFallback;
+      const fallbackUrl = sanitizeUrl(autoPinterestFallback);
 
       let result = await fetchCandidate(targetUrl);
+      if (!result && targetUrl.toLowerCase().includes('pinimg.com') && targetUrl.includes('/originals/') && targetUrl.toLowerCase().endsWith('.jpg')) {
+        result =
+          (await fetchCandidate(targetUrl.replace(/\.jpg$/i, '.png'))) ||
+          (await fetchCandidate(targetUrl.replace(/\.jpg$/i, '.webp')));
+      }
       if (!result && fallbackUrl && fallbackUrl !== targetUrl) {
         result = await fetchCandidate(fallbackUrl);
       }

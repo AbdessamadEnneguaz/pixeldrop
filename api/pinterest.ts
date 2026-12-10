@@ -24,6 +24,12 @@ export default async function handler(req: any, res: any) {
       perPage,
     });
 
+    if (wallpapers.length === 0) {
+      console.error(
+        `[Vercel /api/pinterest] 0 wallpapers returned for query="${query}" category="${category}" orientation="${orientation}" page=${page}`
+      );
+    }
+
     const legacyPhotos = wallpapers.map((w) => ({
       id: w.id,
       url: w.fullUrl,
@@ -42,12 +48,12 @@ export default async function handler(req: any, res: any) {
       per_page: perPage,
       total_results: Math.max(wallpapers.length * 20, 200),
       source: 'Pinterest',
-      sources_used: ['Pinterest'],
+      sources_used: wallpapers.length > 0 ? ['Pinterest'] : [],
       wallpapers,
       photos: legacyPhotos,
     });
-  } catch (err) {
-    console.error('[Vercel /api/pinterest] Error:', err);
+  } catch (err: any) {
+    console.error('[Vercel /api/pinterest] Unhandled Error:', err?.status || '', err?.message || err);
     return res.status(500).json({
       error: 'Failed to fetch Pinterest wallpapers',
       wallpapers: [],

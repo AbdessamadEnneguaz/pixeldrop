@@ -65,6 +65,16 @@ function buildHeadersForUrl(url: string): Record<string, string> {
   return headers;
 }
 
+async function fetchWithTimeout(url: string, headers: Record<string, string>, timeoutMs = 8500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { method: 'GET', headers, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchValidImageBuffer(url: string): Promise<{
   buffer: Buffer;
   contentType: string;
@@ -73,40 +83,56 @@ async function fetchValidImageBuffer(url: string): Promise<{
   if (!url || !url.startsWith('http')) return null;
 
   const headers = buildHeadersForUrl(url);
-  let upstream = await fetch(url, { method: 'GET', headers });
-
-  if (!upstream.ok && upstream.status === 403 && headers['Referer']) {
-    upstream = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'User-Agent': headers['User-Agent'],
-        Accept: headers['Accept'],
-      },
-    });
+  const candidates: string[] = [url];
+  if (url.toLowerCase().includes('pinimg.com') && url.includes('/originals/')) {
+    if (url.toLowerCase().endsWith('.jpg')) {
+      candidates.push(url.replace(/\.jpg$/i, '.png'));
+      candidates.push(url.replace(/\.jpg$/i, '.webp'));
+    }
   }
 
-  if (!upstream.ok) return null;
+  for (const candidateUrl of candidates) {
+    try {
+      let upstream = await fetchWithTimeout(candidateUrl, headers);
 
-  const buffer = Buffer.from(await upstream.arrayBuffer());
-  const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-  const isPng =
-    buffer.length >= 4 &&
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47;
-  const isWebP =
-    buffer.length >= 12 &&
-    buffer.toString('ascii', 0, 4) === 'RIFF' &&
-    buffer.toString('ascii', 8, 12) === 'WEBP';
+      if (!upstream.ok && upstream.status === 403 && headers['Referer']) {
+        upstream = await fetchWithTimeout(candidateUrl, {
+          'User-Agent': headers['User-Agent'],
+          Accept: headers['Accept'],
+        });
+      }
 
-  if (!isJpeg && !isPng && !isWebP) return null;
+      if (!upstream.ok) {
+        console.error(`[Vercel /api/download] Upstream HTTP ${upstream.status} for ${candidateUrl}`);
+        continue;
+      }
 
-  return {
-    buffer,
-    contentType: isPng ? 'image/png' : isWebP ? 'image/webp' : 'image/jpeg',
-    ext: isPng ? '.png' : isWebP ? '.webp' : '.jpg',
-  };
+      const buffer = Buffer.from(await upstream.arrayBuffer());
+      const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      const isPng =
+        buffer.length >= 4 &&
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47;
+      const isWebP =
+        buffer.length >= 12 &&
+        buffer.toString('ascii', 0, 4) === 'RIFF' &&
+        buffer.toString('ascii', 8, 12) === 'WEBP';
+
+      if (!isJpeg && !isPng && !isWebP) continue;
+
+      return {
+        buffer,
+        contentType: isPng ? 'image/png' : isWebP ? 'image/webp' : 'image/jpeg',
+        ext: isPng ? '.png' : isWebP ? '.webp' : '.jpg',
+      };
+    } catch (err: any) {
+      console.error(`[Vercel /api/download] Fetch error for ${candidateUrl}:`, err?.name || err?.message);
+    }
+  }
+
+  return null;
 }
 
 export default async function handler(req: any, res: any) {
@@ -123,7 +149,11 @@ export default async function handler(req: any, res: any) {
     }
 
     const targetUrl = sanitizeTargetUrl(rawUrl, isMobile, maxWidth);
-    const fallbackUrl = sanitizeTargetUrl(rawFallback, isMobile, maxWidth);
+    const autoPinterestFallback =
+      !rawFallback && targetUrl.includes('pinimg.com') && targetUrl.includes('/originals/')
+        ? targetUrl.replace('/originals/', '/736x/')
+        : rawFallback;
+    const fallbackUrl = sanitizeTargetUrl(autoPinterestFallback, isMobile, maxWidth);
 
     let result = await fetchValidImageBuffer(targetUrl);
 
