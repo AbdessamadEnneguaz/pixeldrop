@@ -352,6 +352,9 @@ const BLACKLIST_KEYWORDS = [
   'screenshot', 'wireframe', 'template', 'resume', 'invoice', 'receipt', 'document',
   'logo', 'badge', 'sticker', 'clipart', 'dog', 'dogs', 'puppy', 'puppies', 'cat',
   'cats', 'kitten', 'kittens', 'hamster', 'selfie', 'headshot', 'passport photo',
+  'horizon zero dawn', 'horizon forbidden west', 'zero dawn', 'forbidden west',
+  'aloy', 'playstation', 'ps4', 'ps5', 'xbox', 'nintendo', 'game logo',
+  'video game logo', 'title screen', 'box art', 'cover art', 'brand logo',
 ];
 
 function stripNoiseKeywords(raw: string): string {
@@ -397,6 +400,48 @@ function getCurationQualityScore(itemText: string, width: number, height: number
     if (hay.includes(term)) score += 3;
   }
   return score;
+}
+
+function getShortTierLabel(width: number, height: number): string {
+  const longest = Math.max(Number(width) || 0, Number(height) || 0);
+  const shortest = Math.min(Number(width) || 0, Number(height) || 0);
+  if (longest >= 3800 || shortest >= 2100) return '4K UHD';
+  if (longest >= 2500 || shortest >= 1400) return '2K QHD';
+  if (longest >= 1800 || shortest >= 1000) return 'Full HD';
+  return 'HD';
+}
+
+function sanitizeTitle(title: string, width: number, height: number): string {
+  const is4K = Math.max(width, height) >= 3800 || Math.min(width, height) >= 2100;
+  let clean = (title || '')
+    .replace(/\bIllustration\s+4K\b/gi, '')
+    .replace(/\bWallpaper\s+4K\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!is4K) {
+    clean = clean.replace(/\b(4k|8k|5k|uhd|ultra\s*hd)\b/gi, '').replace(/\s+/g, ' ').replace(/[-–—·:\s]+$/, '').trim();
+  }
+  return clean || `Scenic ${getShortTierLabel(width, height)} Artwork`;
+}
+
+function inferCategory(text: string, fallback = ''): string {
+  const fb = (fallback || '').toLowerCase().trim();
+  if (fb && fb !== 'all' && fb !== 'general' && fb !== 'trending') return fb;
+  const hay = (text || '').toLowerCase();
+  if (/\b(desert|canyon|western|cowboy|mesa|dune|dunes|frontier|arizona|utah|sahara)\b/.test(hay)) return 'western';
+  if (/\b(galaxy|nebula|milky way|cosmos|universe|planet|astronaut|space|stars)\b/.test(hay)) return 'space';
+  if (/\b(car|cars|supercar|hypercar|porsche|ferrari|lamborghini|bmw|mclaren|bugatti|automotive)\b/.test(hay)) return 'cars';
+  if (/\b(anime|manga|otaku|ghibli|shonen|sakura)\b/.test(hay)) return 'anime';
+  if (/\b(cyberpunk|synthwave|neon|vaporwave)\b/.test(hay)) return 'cyberpunk';
+  if (/\b(fantasy|castle|dragon|knight|wizard|magic|mythical)\b/.test(hay)) return 'fantasy';
+  if (/\b(amoled|oled|obsidian|pitch black)\b/.test(hay)) return 'amoled';
+  if (/\b(minimal|minimalist|brutalist|monochrome)\b/.test(hay)) return 'minimalist';
+  if (/\b(city|cityscape|skyline|tokyo|new york|street|building|architecture|bridge)\b/.test(hay)) return 'city';
+  if (/\b(abstract|3d render|geometric|gradient|fractal)\b/.test(hay)) return 'abstract';
+  if (/\b(tech|technology|code|coding|server|circuit|futuristic|matrix)\b/.test(hay)) return 'tech';
+  if (/\b(dark|moody|night|midnight|shadow|fog|mist|storm|noir)\b/.test(hay)) return 'dark';
+  if (/\b(mountain|mountains|alpine|lake|forest|ocean|sea|cliff|glacier|valley|river|waterfall|sunset|sunrise|nature|tree|trees|pine|peak|peaks|aurora)\b/.test(hay)) return 'nature';
+  return 'scenic';
 }
 
 function extractMeaningfulTokens(query: string): string[] {
@@ -477,7 +522,7 @@ async function fetchPinterestRssWallpapers(
             String(list.length + 1);
           const cleanTitle =
             titleRaw.replace(/@\w+/g, '').replace(/#[\w-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 90) ||
-            `${board.label} 4K Wallpaper`;
+            `${board.label} Wallpaper`;
 
           let score = 0;
           if (tokens.length > 0) {
@@ -716,7 +761,10 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
     const fetchWallhaven = async (count: number) => {
       try {
-        const wQuery = effectiveScenicQuery;
+        const baseWQuery = effectiveScenicQuery;
+        const wQuery = isDefaultBrowse
+          ? `${baseWQuery.replace(/\bhorizon\b/gi, '').trim()} -game -logo`
+          : baseWQuery;
         const whKey = process.env.WALLHAVEN_API_KEY?.trim() || '';
         const keyParam = whKey ? `apikey=${encodeURIComponent(whKey)}&` : '';
         const ratioParam =
@@ -748,6 +796,9 @@ export default async function handler(req: VercelReq, res: VercelRes) {
           const thumbs = item.thumbs as Record<string, string> | undefined;
           const highResUrl = String(item.path || item.url || '');
           const thumbUrl = String(thumbs?.large || thumbs?.small || highResUrl);
+          const cleanBase = baseWQuery.charAt(0).toUpperCase() + baseWQuery.slice(1);
+          const cleanTitle = sanitizeTitle(`${cleanBase} (${getShortTierLabel(width, height)})`, width, height);
+          const resolvedCategory = inferCategory(cleanBase, category !== 'all' ? category : String(item.category || ''));
           return {
             id: `wallhaven-${String(item.id)}`,
             url: highResUrl,
@@ -756,10 +807,10 @@ export default async function handler(req: VercelReq, res: VercelRes) {
             photographer: 'Wallhaven Artist',
             width,
             height,
-            title: `${wQuery.charAt(0).toUpperCase() + wQuery.slice(1)} Illustration 4K`,
+            title: cleanTitle,
             authorName: 'Wallhaven Artist',
             authorProfile: String(item.url || 'https://wallhaven.cc'),
-            category: category || (item.category as string) || 'anime',
+            category: resolvedCategory,
             orientation,
             _strictMatch: isSpecificSearch,
             src: {
@@ -808,7 +859,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
           const thumbUrl = String(hit.webformatURL || hit.previewURL || highResUrl);
           const photographer = String(hit.user || 'Pixabay Creator');
           const tags = String(hit.tags || '');
-          const title = `${(tags.split(',')[0] || pbQuery).trim()} 4K Wallpaper`;
+          const title = sanitizeTitle((tags.split(',')[0] || pbQuery).trim(), width, height);
           return {
             id: `pixabay-${String(hit.id)}`,
             url: highResUrl,
@@ -820,7 +871,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
             title,
             authorName: photographer,
             authorProfile: hit.user_id ? `https://pixabay.com/users/${hit.user}-${hit.user_id}/` : 'https://pixabay.com',
-            category: category || (isIllus ? 'illustration' : 'all'),
+            category: inferCategory(`${tags} ${pbQuery}`, category !== 'all' ? category : isIllus ? 'illustration' : ''),
             orientation,
             src: {
               original: highResUrl,
@@ -879,10 +930,10 @@ export default async function handler(req: VercelReq, res: VercelRes) {
             photographer,
             width,
             height,
-            title: altDesc ? altDesc.charAt(0).toUpperCase() + altDesc.slice(1) : `${uQuery || 'Aesthetic'} 4K Wallpaper`,
+            title: sanitizeTitle(altDesc ? altDesc.charAt(0).toUpperCase() + altDesc.slice(1) : uQuery || 'Scenic View', width, height),
             authorName: photographer,
             authorProfile: String(userLinks?.html || 'https://unsplash.com'),
-            category: category || 'minimalist',
+            category: inferCategory(`${altDesc} ${uQuery}`, category !== 'all' ? category : ''),
             orientation,
             src: {
               original: highResUrl,
@@ -942,10 +993,10 @@ export default async function handler(req: VercelReq, res: VercelRes) {
             photographer,
             width,
             height,
-            title: String(photo.alt || `${pxQuery || 'Curated'} 4K Wallpaper`).trim(),
+            title: sanitizeTitle(String(photo.alt || pxQuery || 'Curated View').trim(), width, height),
             authorName: photographer,
             authorProfile: String(photo.photographer_url || 'https://www.pexels.com'),
-            category: category || 'all',
+            category: inferCategory(`${String(photo.alt || '')} ${pxQuery}`, category !== 'all' ? category : ''),
             orientation,
             color: String(photo.avg_color || color || '#18181b'),
             src: {

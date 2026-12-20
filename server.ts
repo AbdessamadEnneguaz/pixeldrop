@@ -10,6 +10,9 @@ import {
   isBlacklistedText,
   matchesStrictOrientation,
   getCurationQualityScore,
+  getResolutionTier,
+  sanitizeWallpaperTitle,
+  inferCategoryFromText,
   CURATED_DEFAULT_SCENES,
 } from './src/utils/qualityFilter';
 
@@ -197,7 +200,10 @@ async function startServer() {
       // 1. Wallhaven fetcher
       const fetchWallhaven = async (q: string, p: number, count: number) => {
         try {
-          const wQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
+          const baseWQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
+          const wQuery = isDefaultBrowse
+            ? `${baseWQuery.replace(/\bhorizon\b/gi, '').trim()} -game -logo`
+            : baseWQuery;
           const whKey = process.env.WALLHAVEN_API_KEY?.trim() || '';
           const keyParam = whKey ? `apikey=${encodeURIComponent(whKey)}&` : '';
           const ratioParam =
@@ -223,6 +229,10 @@ async function startServer() {
             const orientation = width > height ? 'landscape' : width < height ? 'portrait' : 'square';
             const highResUrl = item.path || item.url || '';
             const thumbUrl = item.thumbs?.large || item.thumbs?.small || highResUrl;
+            const tier = getResolutionTier(width, height);
+            const cleanBase = baseWQuery.charAt(0).toUpperCase() + baseWQuery.slice(1);
+            const cleanTitle = sanitizeWallpaperTitle(`${cleanBase} (${tier.shortLabel})`, width, height);
+            const resolvedCategory = inferCategoryFromText(cleanBase, category !== 'all' ? category : item.category);
             return {
               id: `pd-a-${item.id}`,
               url: highResUrl,
@@ -231,10 +241,10 @@ async function startServer() {
               photographer: 'PixelDrop Studio',
               width,
               height,
-              title: `${wQuery.charAt(0).toUpperCase() + wQuery.slice(1)} 4K Wallpaper`,
+              title: cleanTitle,
               authorName: 'PixelDrop Studio',
               authorProfile: '',
-              category: category || item.category || 'anime',
+              category: resolvedCategory,
               orientation,
               _strictMatch: isSpecificSearch,
               src: {
@@ -290,10 +300,10 @@ async function startServer() {
               photographer,
               width,
               height,
-              title: `${(hit.tags?.split(',')[0] || pbQuery).trim()} 4K Wallpaper`,
+              title: sanitizeWallpaperTitle((hit.tags?.split(',')[0] || pbQuery).trim(), width, height),
               authorName: photographer,
               authorProfile: '',
-              category: category || (isIllus ? 'illustration' : 'all'),
+              category: inferCategoryFromText(String(hit.tags || pbQuery), category !== 'all' ? category : isIllus ? 'illustration' : ''),
               orientation,
               src: {
                 original: highResUrl,
@@ -349,10 +359,13 @@ async function startServer() {
               photographer,
               width,
               height,
-              title: item.alt_description || item.description || `${uQuery || 'Aesthetic'} 4K Wallpaper`,
+              title: sanitizeWallpaperTitle(item.alt_description || item.description || uQuery || 'Scenic View', width, height),
               authorName: photographer,
               authorProfile: '',
-              category: category || 'minimalist',
+              category: inferCategoryFromText(
+                `${item.alt_description || ''} ${item.description || ''} ${uQuery}`,
+                category !== 'all' ? category : ''
+              ),
               orientation,
               src: {
                 original: highResUrl,
@@ -415,10 +428,10 @@ async function startServer() {
               photographer,
               width,
               height,
-              title: photo.alt || `${pxQuery || 'Curated'} 4K Wallpaper`,
+              title: sanitizeWallpaperTitle(photo.alt || pxQuery || 'Curated View', width, height),
               authorName: photographer,
               authorProfile: '',
-              category: category || 'all',
+              category: inferCategoryFromText(`${photo.alt || ''} ${pxQuery}`, category !== 'all' ? category : ''),
               orientation,
               color: photo.avg_color || color || '#18181b',
               avg_color: photo.avg_color || color || '#18181b',

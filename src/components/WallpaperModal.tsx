@@ -38,6 +38,11 @@ import {
 } from '../utils/downloadHelper';
 import { fetchAggregatedWallpapers } from '../services/multiApiAggregator';
 import { MONETAG_DIRECT_LINK, isSponsorUnlocked, markSponsorUnlocked } from '../utils/monetagSponsor';
+import {
+  getResolutionTier,
+  sanitizeWallpaperTitle,
+  inferCategoryFromText,
+} from '../utils/qualityFilter';
 
 interface WallpaperModalProps {
   wallpaper: Wallpaper | null;
@@ -145,21 +150,38 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   >(null);
 
   const detectedScreen = getDetectedScreenSize();
+  const nativeTier = getResolutionTier(wallpaper?.width || 0, wallpaper?.height || 0);
+  const desktopCropLabel = nativeTier.is4K
+    ? '3840 × 2160 UHD Crop'
+    : nativeTier.is2K
+    ? '2560 × 1440 QHD Crop'
+    : '1920 × 1080 Full HD Crop';
 
   const resolutionLabelMap: Record<DownloadResolution, string> = {
     screen: `Exact Size (${detectedScreen.label})`,
     mobile: 'Mobile HD',
     fhd: 'Full HD 1080p',
-    qhd: 'QHD 2K',
-    original: 'Original 4K',
+    qhd: nativeTier.is2K ? 'QHD 2K' : 'Original Full HD',
+    original: nativeTier.originalLabel,
     desktop: 'Desktop 16:9',
     tablet: 'Tablet 4:3',
-    '4k': 'Ultra HD 4K',
+    '4k': nativeTier.is4K ? 'Ultra HD 4K' : nativeTier.originalLabel,
   };
 
   useEffect(() => {
     setHasWebShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   }, []);
+
+  useEffect(() => {
+    if (!wallpaper) return;
+    const tier = getResolutionTier(wallpaper.width, wallpaper.height);
+    setSelectedResolution((prev) => {
+      if ((prev === 'qhd' && !tier.is2K) || (prev === '4k' && !tier.is4K)) {
+        return 'original';
+      }
+      return prev;
+    });
+  }, [wallpaper?.id, wallpaper?.width, wallpaper?.height]);
 
   useEffect(() => {
     setPreviewMode(initialPreviewMode);
@@ -321,30 +343,36 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
           const data = await res.json();
           let items: Wallpaper[] = [];
           if (data.wallpapers && data.wallpapers.length > 0) {
-            items = data.wallpapers.map((w: any) => ({
-              id: w.id,
-              url: w.fullUrl || w.url,
-              thumbnail: w.thumbUrl || w.thumbnail,
-              fullUrl: w.fullUrl || w.url,
-              thumbUrl: w.thumbUrl || w.thumbnail,
-              imageUrl: w.thumbUrl || w.thumbnail,
-              title: w.title || `${keyword} 4K Wallpaper`,
-              authorName: /wallhaven|pexels|pixabay|unsplash/i.test(w.authorName || '')
-                ? 'PixelDrop Studio'
-                : w.authorName || 'PixelDrop Studio',
-              authorProfile: '',
-              authorLink: '',
-              category: (wallpaper.category || w.category || 'all') as any,
-              width: w.width || 1920,
-              height: w.height || 1080,
-              tags: [keyword, '4k', 'wallpaper'],
-              description: `Related 4K wallpaper for ${keyword} on PixelDrop`,
-              source: w.source || 'pexels',
-              views: 1200,
-              downloads: 400,
-              likes: 90,
-              orientation: w.width >= w.height ? 'landscape' : 'portrait',
-            }));
+            items = data.wallpapers.map((w: any) => {
+              const wWidth = Number(w.width) || 1920;
+              const wHeight = Number(w.height) || 1080;
+              const wTitle = sanitizeWallpaperTitle(w.title || keyword, wWidth, wHeight);
+              const wCat = inferCategoryFromText(`${wTitle} ${w.category || ''}`, wallpaper.category);
+              return {
+                id: w.id,
+                url: w.fullUrl || w.url,
+                thumbnail: w.thumbUrl || w.thumbnail,
+                fullUrl: w.fullUrl || w.url,
+                thumbUrl: w.thumbUrl || w.thumbnail,
+                imageUrl: w.thumbUrl || w.thumbnail,
+                title: wTitle,
+                authorName: /wallhaven|pexels|pixabay|unsplash/i.test(w.authorName || '')
+                  ? 'PixelDrop Studio'
+                  : w.authorName || 'PixelDrop Studio',
+                authorProfile: '',
+                authorLink: '',
+                category: wCat as any,
+                width: wWidth,
+                height: wHeight,
+                tags: [keyword, wCat],
+                description: `Related wallpaper for ${keyword} on PixelDrop`,
+                source: w.source || 'pexels',
+                views: 1200,
+                downloads: 400,
+                likes: 90,
+                orientation: wWidth >= wHeight ? 'landscape' : 'portrait',
+              };
+            });
           }
           const filtered = items.filter((item) => item.id !== wallpaper.id && item.url !== wallpaper.url);
           if (isMounted) {
@@ -378,8 +406,8 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     setShowResDropdown(false);
     setDownloadStatus(
       resolution === 'original'
-        ? 'Downloading raw uncompressed 4K master...'
-        : `Rendering ${resolution} resolution...`
+        ? `Downloading ${nativeTier.originalLabel} (${wallpaper.width}×${wallpaper.height})...`
+        : `Preparing ${resolutionLabelMap[resolution]}...`
     );
 
     try {
@@ -417,8 +445,10 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   const handleShare = async () => {
     if (!wallpaper) return;
     const shareUrl = `${window.location.origin}?wallpaper=${wallpaper.id}`;
-    const shareTitle = wallpaper.title ? `${wallpaper.title} - 4K Wallpaper` : '4K Wallpaper on PixelDrop';
-    const shareText = `Check out "${wallpaper.title || '4K Wallpaper'}" by ${wallpaper.authorName} on PixelDrop!`;
+    const shareTitle = displayTitle
+      ? `${displayTitle} - ${nativeTier.shortLabel} Wallpaper`
+      : `${nativeTier.shortLabel} Wallpaper on PixelDrop`;
+    const shareText = `Check out "${displayTitle || 'Wallpaper'}" (${nativeTier.shortLabel}) by ${wallpaper.authorName} on PixelDrop!`;
 
     // 1. Try Web Share API (native mobile share sheet with "Use as Wallpaper" / "Add to Home Screen")
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -614,10 +644,10 @@ chcp 65001 >nul
 title PixelDrop - Setting Desktop Wallpaper
 cls
 echo ========================================================
-echo   PixelDrop 4K Wallpaper Auto-Setter
+echo   PixelDrop ${nativeTier.shortLabel} Wallpaper Auto-Setter
 echo ========================================================
 echo.
-echo [1/2] Downloading uncompressed 4K wallpaper from PixelDrop...
+echo [1/2] Downloading ${nativeTier.shortLabel} wallpaper from PixelDrop...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference = 'SilentlyContinue'; $dest = [System.IO.Path]::Combine($env:TEMP, 'pixeldrop_${sanitizedTitle}.jpg'); Invoke-WebRequest -Uri '${pixelDropDownloadUrl}' -OutFile $dest; $code = @'
 using System;
 using System.Runtime.InteropServices;
@@ -684,15 +714,20 @@ exit
       ? wallpaper.authorName
       : 'PixelDrop Studio';
   const authorInitial = safeAuthorName.charAt(0).toUpperCase() || 'P';
-  const categoryCapitalized = wallpaper.category.charAt(0).toUpperCase() + wallpaper.category.slice(1);
-  const licenseName = 'PixelDrop Free 4K License';
+  const resolvedCategory = inferCategoryFromText(
+    `${wallpaper.title || ''} ${wallpaper.description || ''} ${(wallpaper.tags || []).join(' ')}`,
+    wallpaper.category
+  );
+  const categoryCapitalized = resolvedCategory.charAt(0).toUpperCase() + resolvedCategory.slice(1);
+  const displayTitle = sanitizeWallpaperTitle(wallpaper.title, wallpaper.width, wallpaper.height);
+  const licenseName = `PixelDrop Free ${nativeTier.shortLabel} License`;
 
   return (
     <div
       id="wallpaper-details-modal"
       role="dialog"
       aria-modal="true"
-      aria-label={`Wallpaper details for ${wallpaper.title}`}
+      aria-label={`Wallpaper details for ${displayTitle}`}
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-[#140e09]/80 backdrop-blur-md overflow-y-auto overscroll-contain safe-inset"
       onClick={onClose}
     >
@@ -718,11 +753,11 @@ exit
                   {safeAuthorName}
                 </span>
                 <span className="hidden sm:inline text-[11px] font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
-                  · PixelDrop 4K Archive
+                  · PixelDrop {nativeTier.shortLabel} Archive
                 </span>
               </div>
               <p className="text-[11px] text-[#5e432c] dark:text-[#b59d7d] truncate">
-                {wallpaper.title || `${categoryCapitalized} Wallpaper`}
+                {displayTitle || `${categoryCapitalized} Wallpaper`}
               </p>
             </div>
           </div>
@@ -764,23 +799,25 @@ exit
                   {(
                     [
                       {
-                        id: 'screen',
+                        id: 'screen' as DownloadResolution,
                         name: `Exact Size for My Screen`,
                         sub: `${detectedScreen.label} · ${detectedScreen.deviceLabel} Auto-Fit`,
                         badge: 'Best Fit',
                       },
-                      { id: 'mobile', name: 'Mobile HD', sub: '≤ 1920px Phone-Safe JPEG', badge: 'Phone' },
-                      { id: 'fhd', name: 'Full HD 1080p', sub: '1920px Max · Low Memory', badge: '1080p' },
-                      { id: 'qhd', name: 'QHD 2K', sub: '2560px Max · High Detail', badge: '2K' },
+                      { id: 'mobile' as DownloadResolution, name: 'Mobile HD', sub: '≤ 1920px Phone-Safe JPEG', badge: 'Phone' },
+                      { id: 'fhd' as DownloadResolution, name: 'Full HD 1080p', sub: '1920px Max · Low Memory', badge: '1080p' },
+                      ...(nativeTier.is2K
+                        ? [{ id: 'qhd' as DownloadResolution, name: 'QHD 2K', sub: '2560px Max · High Detail', badge: '2K' }]
+                        : []),
                       {
-                        id: 'original',
-                        name: 'Original 4K',
-                        sub: `${wallpaper.width} × ${wallpaper.height} Raw`,
-                        badge: '4K',
+                        id: 'original' as DownloadResolution,
+                        name: nativeTier.originalLabel,
+                        sub: `${wallpaper.width} × ${wallpaper.height} Native`,
+                        badge: nativeTier.originalBadge,
                       },
-                      { id: 'desktop', name: 'Desktop 16:9', sub: '3840 × 2160 UHD Crop', badge: '16:9' },
-                      { id: 'tablet', name: 'Tablet 4:3', sub: '2048 × 1536 Retina', badge: '4:3' },
-                    ] as const
+                      { id: 'desktop' as DownloadResolution, name: 'Desktop 16:9', sub: desktopCropLabel, badge: '16:9' },
+                      { id: 'tablet' as DownloadResolution, name: 'Tablet 4:3', sub: '2048 × 1536 Retina', badge: '4:3' },
+                    ]
                   ).map((opt) => (
                     <button
                       key={opt.id}
@@ -1108,7 +1145,7 @@ exit
               <div>
                 <span className="text-[11px] font-western-mono block">Category</span>
                 <span className="font-semibold text-[#24160b] dark:text-[#f5ead6] capitalize text-sm">
-                  {wallpaper.category || 'wallpaper'}
+                  {categoryCapitalized}
                 </span>
               </div>
               <div>
@@ -1120,7 +1157,7 @@ exit
               <div>
                 <span className="text-[11px] font-western-mono block">Quality</span>
                 <span className="font-semibold text-[#8f341b] dark:text-[#d49a3a] text-sm">
-                  {wallpaper.width >= 3840 ? '4K Ultra HD' : wallpaper.width >= 2560 ? '2K Quad HD' : 'Full HD'}
+                  {nativeTier.shortLabel}
                 </span>
               </div>
             </div>
@@ -1241,30 +1278,41 @@ exit
               {(
                 [
                   {
-                    id: 'mobile',
+                    id: 'mobile' as DownloadResolution,
                     title: 'Mobile HD',
                     spec: '≤ 1920px · ~0.6 MB',
                     badge: 'Phone Safe',
                   },
                   {
-                    id: 'fhd',
+                    id: 'fhd' as DownloadResolution,
                     title: 'Full HD 1080p',
                     spec: '1920px Max · Low RAM',
                     badge: '1080p',
                   },
+                  ...(nativeTier.is2K
+                    ? [
+                        {
+                          id: 'qhd' as DownloadResolution,
+                          title: 'QHD 2K',
+                          spec: '2560px Max · Crisp',
+                          badge: '2K',
+                        },
+                      ]
+                    : [
+                        {
+                          id: 'screen' as DownloadResolution,
+                          title: 'My Screen',
+                          spec: `${detectedScreen.label} Fit`,
+                          badge: 'Best Fit',
+                        },
+                      ]),
                   {
-                    id: 'qhd',
-                    title: 'QHD 2K',
-                    spec: '2560px Max · Crisp',
-                    badge: '2K',
+                    id: 'original' as DownloadResolution,
+                    title: nativeTier.originalLabel,
+                    spec: `${wallpaper.width}×${wallpaper.height} Native`,
+                    badge: nativeTier.originalBadge,
                   },
-                  {
-                    id: 'original',
-                    title: 'Original 4K',
-                    spec: `${wallpaper.width}×${wallpaper.height} Raw`,
-                    badge: '4K Master',
-                  },
-                ] as const
+                ]
               ).map((option) => {
                 const isSelected = selectedResolution === option.id;
                 return (
@@ -1352,7 +1400,7 @@ exit
             <div className="flex items-center justify-between">
               <h3 className="font-western-display text-base font-bold text-[#24160b] dark:text-[#f5ead6] flex items-center gap-2">
                 <CompassRoseIcon className="w-4 h-4 text-[#8f341b] dark:text-[#d49a3a]" />
-                <span>Related 4K Wallpapers</span>
+                <span>Related Wallpapers</span>
               </h3>
               {relatedKeyword && (
                 <span className="text-xs text-[#5e432c] dark:text-[#b59d7d] font-western-mono">{relatedKeyword}</span>
@@ -1428,7 +1476,7 @@ exit
             </div>
 
             <p className="text-xs text-[#5e432c] dark:text-[#b59d7d] leading-relaxed font-western-mono">
-              {wallpaper.title} · by {safeAuthorName} · {licenseName}
+              {displayTitle} · by {safeAuthorName} · {licenseName}
             </p>
           </div>
         </div>
@@ -1464,7 +1512,7 @@ exit
                     <span>Option 1: Windows 1-Click Script (.bat)</span>
                   </div>
                   <p className="text-[#5e432c] dark:text-[#b59d7d] leading-relaxed text-[11px]">
-                    Downloads a small script that fetches the 4K wallpaper and applies it to your Windows desktop automatically.
+                    Downloads a small script that fetches the {nativeTier.shortLabel} wallpaper and applies it to your Windows desktop automatically.
                   </p>
                   <button
                     type="button"
@@ -1489,7 +1537,7 @@ exit
                 <div className="p-3.5 rounded-xl bg-[#f4ead5] dark:bg-[#231910] border border-[#c9b086] dark:border-[#38281a] space-y-1">
                   <div className="font-bold">Option 3: macOS</div>
                   <p className="text-[#5e432c] dark:text-[#b59d7d] leading-relaxed text-[11px]">
-                    Click <strong>"Original 4K"</strong>, right-click the saved file in Finder, and select <strong>"Set Desktop Picture"</strong>.
+                    Click <strong>&quot;{nativeTier.originalLabel}&quot;</strong>, right-click the saved file in Finder, and select <strong>&quot;Set Desktop Picture&quot;</strong>.
                   </p>
                 </div>
               </div>
@@ -1511,7 +1559,7 @@ exit
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Unlock Free 4K Download"
+            aria-label={`Unlock Free ${nativeTier.shortLabel} Download`}
             className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#140e09]/85 backdrop-blur-sm"
             onClick={() => setPendingSponsoredAction(null)}
           >
@@ -1525,7 +1573,7 @@ exit
                 </div>
                 <div className="min-w-0">
                   <p className="text-[11px] font-western-mono uppercase tracking-wide text-[#8f341b] dark:text-[#d49a3a] font-bold">
-                    PixelDrop Free 4K Unlock
+                    PixelDrop Free {nativeTier.shortLabel} Unlock
                   </p>
                   <h3 className="font-western-display font-bold text-lg leading-snug">
                     1 Step to Unlock Your Download
@@ -1553,11 +1601,13 @@ exit
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {(
                       [
-                        { id: 'mobile', label: 'Mobile HD' },
-                        { id: 'fhd', label: '1080p FHD' },
-                        { id: 'qhd', label: 'QHD 2K' },
-                        { id: 'original', label: 'Original 4K' },
-                      ] as const
+                        { id: 'mobile' as DownloadResolution, label: 'Mobile HD' },
+                        { id: 'fhd' as DownloadResolution, label: '1080p FHD' },
+                        ...(nativeTier.is2K
+                          ? [{ id: 'qhd' as DownloadResolution, label: 'QHD 2K' }]
+                          : [{ id: 'screen' as DownloadResolution, label: detectedScreen.label }]),
+                        { id: 'original' as DownloadResolution, label: nativeTier.originalLabel },
+                      ]
                     ).map((resOpt) => {
                       const active = pendingSponsoredAction.resolution === resOpt.id;
                       return (

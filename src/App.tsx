@@ -246,12 +246,13 @@ export default function App() {
     if (activeCollection) {
       canonicalUrl = `${window.location.origin}${activeCollection.path}`;
     } else {
+      // Keep canonical strictly free of ?orientation= / ?device= / ?query= params
+      canonicalUrl = `${window.location.origin}/`;
       const params = new URLSearchParams();
       if (selectedCategory !== 'all') params.set('category', selectedCategory);
       if (orientation !== 'all') params.set('orientation', orientation);
       if (debouncedSearch.trim()) params.set('query', debouncedSearch.trim());
       const qs = params.toString();
-      canonicalUrl = `${window.location.origin}/${qs ? `?${qs}` : ''}`;
       try {
         window.history.replaceState(null, '', qs ? `/?${qs}` : '/');
       } catch {

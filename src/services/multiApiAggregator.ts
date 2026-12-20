@@ -15,6 +15,8 @@ import {
   stripNoiseKeywords,
   isBlacklistedText,
   matchesStrictOrientation,
+  sanitizeWallpaperTitle,
+  inferCategoryFromText,
 } from '../utils/qualityFilter';
 
 // ==========================================
@@ -62,7 +64,7 @@ export interface PixabayApiResponse {
 
 // Clean scenic category search queries (zero "4K"/"wallpaper"/"background" noise)
 const CATEGORY_SEARCH_QUERIES: Record<WallpaperCategory, string> = {
-  all: 'mountain lake landscape sunset horizon',
+  all: 'mountain lake alpine sunrise landscape',
   trending: 'dramatic alpine peak sunset ocean cliffs',
   anime: 'anime scenery sunset sky japan',
   fantasy: 'fantasy castle mountains concept art',
@@ -274,6 +276,12 @@ export async function fetchFromPexels(
             const height = Number(w.height) || 1080;
             const derivedOri: 'landscape' | 'portrait' | 'square' =
               width > height ? 'landscape' : width < height ? 'portrait' : 'square';
+            const rawTitle = w.title || 'Scenic Artwork';
+            const cleanTitle = sanitizeWallpaperTitle(rawTitle, width, height);
+            const resolvedCategory = inferCategoryFromText(
+              `${cleanTitle} ${w.category || ''}`,
+              category !== 'all' ? category : w.category
+            ) as WallpaperCategory;
             return {
               id: w.id,
               url: w.fullUrl || w.url,
@@ -281,17 +289,17 @@ export async function fetchFromPexels(
               fullUrl: w.fullUrl || w.url,
               thumbUrl: w.thumbUrl || w.thumbnail,
               imageUrl: w.thumbUrl || w.thumbnail,
-              title: w.title || 'PixelDrop Scenic Artwork',
+              title: cleanTitle,
               authorName: w.authorName || 'PixelDrop Studio',
               authorProfile: '',
               authorLink: '',
-              category: (category || w.category || 'all') as WallpaperCategory,
+              category: resolvedCategory,
               width,
               height,
-              tags: [w.category || category || 'scenic', 'pixeldrop'].filter(
+              tags: [resolvedCategory, 'pixeldrop'].filter(
                 (t, idx, arr) => t && arr.indexOf(t) === idx
               ),
-              description: `${w.title || 'Scenic high-resolution artwork'} curated by PixelDrop`,
+              description: `${cleanTitle} curated by PixelDrop`,
               source: w.source || 'pexels',
               views: 1200 + Math.floor(Math.random() * 800),
               downloads: 450 + Math.floor(Math.random() * 300),

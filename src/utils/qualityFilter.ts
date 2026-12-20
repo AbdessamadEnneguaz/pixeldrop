@@ -34,6 +34,10 @@ export const BLACKLIST_KEYWORDS: string[] = [
   'poodle', 'husky puppy', 'beagle', 'corgi', 'cat', 'cats', 'kitten', 'kittens',
   'hamster', 'guinea pig', 'selfie', 'headshot', 'passport photo', 'wedding photo',
   'dental', 'medical', 'syringe', 'pills', 'pharmacy', 'classroom', 'office meeting',
+  // Video game logos / box art / branded title screens
+  'horizon zero dawn', 'horizon forbidden west', 'zero dawn', 'forbidden west',
+  'aloy', 'playstation', 'ps4', 'ps5', 'xbox', 'nintendo', 'game logo',
+  'video game logo', 'title screen', 'box art', 'cover art', 'brand logo',
 ];
 
 export const CURATED_DEFAULT_SCENES: string[] = [
@@ -44,6 +48,114 @@ export const CURATED_DEFAULT_SCENES: string[] = [
   'minimalist brutalist architecture shadows light',
   'dramatic ocean cliffs waves twilight',
 ];
+
+export interface ResolutionTierInfo {
+  tier: '4k' | '2k' | 'fhd' | 'hd';
+  is4K: boolean;
+  is2K: boolean;
+  originalLabel: string;
+  originalBadge: string;
+  shortLabel: string;
+}
+
+/**
+ * Computes the honest native resolution tier from actual pixel dimensions.
+ */
+export function getResolutionTier(width: number, height: number): ResolutionTierInfo {
+  const w = Number(width) || 0;
+  const h = Number(height) || 0;
+  const longest = Math.max(w, h);
+  const shortest = Math.min(w, h);
+
+  if (longest >= 3800 || shortest >= 2100) {
+    return {
+      tier: '4k',
+      is4K: true,
+      is2K: true,
+      originalLabel: 'Original 4K',
+      originalBadge: '4K Native',
+      shortLabel: '4K UHD',
+    };
+  }
+  if (longest >= 2500 || shortest >= 1400) {
+    return {
+      tier: '2k',
+      is4K: false,
+      is2K: true,
+      originalLabel: 'Original 2K',
+      originalBadge: '2K Native',
+      shortLabel: '2K QHD',
+    };
+  }
+  if (longest >= 1800 || shortest >= 1000) {
+    return {
+      tier: 'fhd',
+      is4K: false,
+      is2K: false,
+      originalLabel: 'Original Full HD',
+      originalBadge: '1080p Native',
+      shortLabel: 'Full HD',
+    };
+  }
+  return {
+    tier: 'hd',
+    is4K: false,
+    is2K: false,
+    originalLabel: 'Original Size',
+    originalBadge: w > 0 && h > 0 ? `${w}×${h}` : 'HD Native',
+    shortLabel: 'HD',
+  };
+}
+
+/**
+ * Strips misleading "4K", "8K", "UHD", or fake "Illustration 4K" labels from titles
+ * when the image's native dimensions do not meet 4K resolution.
+ */
+export function sanitizeWallpaperTitle(title: string, width: number, height: number): string {
+  const tier = getResolutionTier(width, height);
+  let clean = (title || '')
+    .replace(/\bIllustration\s+4K\b/gi, '')
+    .replace(/\bWallpaper\s+4K\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!tier.is4K) {
+    clean = clean
+      .replace(/\b(4k|8k|5k|uhd|ultra\s*hd)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .replace(/[-–—·:\s]+$/, '')
+      .trim();
+  }
+
+  return clean || `Scenic ${tier.shortLabel} Artwork`;
+}
+
+/**
+ * Infers a real, meaningful category from title/tags so the UI never displays "All" or "General".
+ */
+export function inferCategoryFromText(text: string, fallback = ''): string {
+  const cleanedFallback = (fallback || '').toLowerCase().trim();
+  if (cleanedFallback && cleanedFallback !== 'all' && cleanedFallback !== 'general' && cleanedFallback !== 'trending') {
+    return cleanedFallback;
+  }
+
+  const hay = (text || '').toLowerCase();
+  if (/\b(desert|canyon|western|cowboy|mesa|dune|dunes|frontier|arizona|utah|sahara|monument valley)\b/.test(hay)) return 'western';
+  if (/\b(galaxy|nebula|milky way|cosmos|universe|planet|astronaut|space|comet|asteroid|stars)\b/.test(hay)) return 'space';
+  if (/\b(car|cars|supercar|hypercar|porsche|ferrari|lamborghini|bmw|mercedes|audi|mclaren|bugatti|automotive)\b/.test(hay)) return 'cars';
+  if (/\b(anime|manga|otaku|chibi|ghibli|shonen|sakura|cherry blossom)\b/.test(hay)) return 'anime';
+  if (/\b(cyberpunk|synthwave|neon|vaporwave|blade runner)\b/.test(hay)) return 'cyberpunk';
+  if (/\b(fantasy|castle|dragon|knight|wizard|magic|mythical|elf)\b/.test(hay)) return 'fantasy';
+  if (/\b(amoled|oled|obsidian|pitch black)\b/.test(hay)) return 'amoled';
+  if (/\b(minimal|minimalist|brutalist|clean geometry|monochrome)\b/.test(hay)) return 'minimalist';
+  if (/\b(city|cityscape|skyline|tokyo|new york|manhattan|street|building|skyscraper|architecture|bridge)\b/.test(hay)) return 'city';
+  if (/\b(abstract|3d render|geometric|gradient|fractal|liquid)\b/.test(hay)) return 'abstract';
+  if (/\b(tech|technology|code|coding|server|circuit|futuristic|robot|matrix)\b/.test(hay)) return 'tech';
+  if (/\b(dark|moody|night|midnight|shadow|fog|mist|storm|noir)\b/.test(hay)) return 'dark';
+  if (/\b(mountain|mountains|alpine|lake|forest|ocean|sea|cliff|glacier|valley|river|waterfall|sunset|sunrise|nature|tree|trees|pine|peak|peaks|aurora)\b/.test(hay)) return 'nature';
+
+  return 'scenic';
+}
 
 /**
  * Strips generic resolution/filler keywords ("4K", "UHD", "wallpaper", "background")
