@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Download, Heart, Check, MonitorSmartphone, RefreshCw } from 'lucide-react';
+import { Download, Heart, Check, MonitorSmartphone, RefreshCw, Share2 } from 'lucide-react';
 import { Wallpaper } from '../types';
-import { downloadWallpaperDirectly, getDefaultDownloadResolution } from '../utils/downloadHelper';
+import {
+  buildPinterestShareUrl,
+  downloadWallpaperDirectly,
+  getDefaultDownloadResolution,
+} from '../utils/downloadHelper';
 import { MONETAG_DIRECT_LINK, isSponsorUnlocked, markSponsorUnlocked } from '../utils/monetagSponsor';
 import { CompassRoseIcon, CowboyHatIcon } from './WesternMotifs';
 
@@ -9,18 +13,22 @@ interface WallpaperCardProps {
   wallpaper: Wallpaper;
   isFavorite: boolean;
   priority?: boolean;
+  strictOrientation?: 'landscape' | 'portrait' | 'all';
   onSelect: (wallpaper: Wallpaper, initialPreviewMode?: 'raw' | 'phone' | 'desktop') => void;
   onToggleFavorite: (id: string, e: React.MouseEvent) => void;
   onImageDead?: (id: string) => void;
+  onOrientationMismatch?: (id: string) => void;
 }
 
 export const WallpaperCard: React.FC<WallpaperCardProps> = ({
   wallpaper,
   isFavorite,
   priority = false,
+  strictOrientation = 'all',
   onSelect,
   onToggleFavorite,
   onImageDead,
+  onOrientationMismatch,
 }) => {
   // Ordered candidates: 1 fast direct thumbnail, immediate server proxy fallback (recovers blocked/hotlink CDNs in 1 hop), then alternate sizes
   const candidateSources = useMemo(() => {
@@ -69,6 +77,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
   const [, setSponsorTick] = useState(0);
   const cardRef = useRef<HTMLElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const quickDownloadLockRef = useRef(false);
 
   const currentSrc = candidateSources[sourceIndex] || null;
 
@@ -150,6 +159,11 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
 
   const handleQuickDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (quickDownloadLockRef.current || quickDownloading) {
+      e.preventDefault();
+      return;
+    }
+    quickDownloadLockRef.current = true;
     markSponsorUnlocked();
     setSponsorTick((t) => t + 1);
     setQuickDownloading(true);
@@ -158,7 +172,10 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     } catch (err) {
       console.error('Quick download failed:', err);
     } finally {
-      setTimeout(() => setQuickDownloading(false), 1600);
+      setTimeout(() => {
+        quickDownloadLockRef.current = false;
+        setQuickDownloading(false);
+      }, 1600);
     }
   };
 
@@ -242,7 +259,16 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
             referrerPolicy="no-referrer"
             onLoad={(e) => {
               const img = e.currentTarget;
-              if (img.naturalWidth > 0) {
+              if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                const ratio = img.naturalWidth / img.naturalHeight;
+                if (strictOrientation === 'landscape' && ratio < 1.15 && onOrientationMismatch) {
+                  onOrientationMismatch(wallpaper.id);
+                  return;
+                }
+                if (strictOrientation === 'portrait' && ratio > 0.92 && onOrientationMismatch) {
+                  onOrientationMismatch(wallpaper.id);
+                  return;
+                }
                 setIsLoaded(true);
               } else {
                 handleImageError();
@@ -295,6 +321,20 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 ml-auto shrink-0">
+            {/* Direct Pinterest Pin Share Link */}
+            <a
+              href={buildPinterestShareUrl(wallpaper)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="western-btn-frame px-2 py-1.5 rounded-lg bg-[#b31b24]/90 hover:bg-[#cc212b] text-white border-2 border-[#f8efe0]/40 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shadow-md whitespace-nowrap"
+              title="Pin on Pinterest"
+              aria-label="Pin wallpaper on Pinterest"
+            >
+              <Share2 className="w-3 h-3" />
+              <span className="hidden lg:inline">Pin</span>
+            </a>
+
             {/* Screen Mockup Preview Framed Button */}
             <button
               type="button"

@@ -28,23 +28,23 @@ export interface PexelsApiResponse {
   next_page?: string;
 }
 
-// Category search mappings for high-relevance 4K wallpapers
+// Clean scenic category search mappings (zero "4K"/"wallpaper"/"background" noise)
 const CATEGORY_SEARCH_MAPPING: Record<WallpaperCategory, string> = {
-  all: 'wallpaper 4k wallpaper background',
-  trending: 'trending 4k wallpaper popular stunning scenic',
-  anime: 'anime aesthetic scenery japan cherry blossom fantasy',
-  fantasy: 'fantasy castle dragon mythical landscape digital art',
-  cyberpunk: 'cyberpunk neon city night tokyo futuristic',
-  nature: 'nature landscape 4k wallpaper mountain ocean',
-  minimalist: 'minimalist architecture aesthetic interior texture',
-  tech: 'technology coding computer matrix dark minimalist',
-  abstract: 'abstract 3d render geometric gradient dark art',
-  dark: 'amoled dark minimalist black wallpaper stars',
-  space: 'galaxy deep space nebula cosmos stars universe',
-  city: 'cityscape architecture tokyo new york skyline night',
-  amoled: 'amoled black 4k dark OLED minimalist background',
-  cars: 'supercars sports car automotive luxury automotive 4k',
-  western: 'wild west desert canyon cowboy horse sunset frontier 4k',
+  all: 'mountain lake landscape sunset horizon',
+  trending: 'dramatic alpine peak sunset ocean cliffs',
+  anime: 'anime scenery sunset sky japan',
+  fantasy: 'fantasy castle mountains concept art',
+  cyberpunk: 'cyberpunk neon city night rain tokyo',
+  nature: 'scenic mountain lake forest sunrise',
+  minimalist: 'minimalist architecture clean horizon shadows',
+  tech: 'dark futuristic server architecture minimal',
+  abstract: 'abstract 3d geometric dark gradient art',
+  dark: 'dark moody forest night obsidian minimal',
+  space: 'milky way galaxy nebula stars night sky',
+  city: 'city skyline twilight night architecture',
+  amoled: 'obsidian black minimal dark night sky',
+  cars: 'porsche supercar dark studio mountain road',
+  western: 'red rock desert canyon sunset horizon',
 };
 
 // Transform a Pexels API photo object into the unified Wallpaper model

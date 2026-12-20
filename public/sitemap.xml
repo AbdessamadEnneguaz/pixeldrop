@@ -13,6 +13,56 @@
     <priority>1.0</priority>
   </url>
 
+  <!-- Thematic SEO Collection Pages (/wallpapers/*) -->
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/wallpapers/amoled-dark</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.98</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/wallpapers/wild-west-4k</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.98</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/wallpapers/minimalist-pc</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.98</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/wallpapers/nature-landscape</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.96</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/wallpapers/anime-phone</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.96</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/wallpapers/supercars-4k</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/wallpapers/space-galaxy</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://pixeldrop-orcin.vercel.app/wallpapers/cyberpunk-neon</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+
   <!-- Dedicated Pinterest Aesthetic Wallpapers Feed -->
   <url>
     <loc>https://pixeldrop-orcin.vercel.app/?source=pinterest</loc>

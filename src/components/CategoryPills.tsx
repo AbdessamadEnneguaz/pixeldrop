@@ -1,6 +1,6 @@
 import React from 'react';
 import { WallpaperCategory, DeviceMode, DetectedDeviceType } from '../types';
-import { Monitor, Smartphone, Tablet, Grid, Sun, Moon } from 'lucide-react';
+import { Monitor, Smartphone, Tablet, Grid, Sun, Moon, PackageCheck, Loader2 } from 'lucide-react';
 import { ActiveTheme } from '../hooks/useSystemTheme';
 
 interface CategoryPillsProps {
@@ -8,8 +8,13 @@ interface CategoryPillsProps {
   onSelectCategory: (category: WallpaperCategory) => void;
   deviceMode: DeviceMode;
   detectedDevice: DetectedDeviceType;
+  screenSizeLabel?: string;
   onChangeDeviceMode: (mode: DeviceMode) => void;
   totalCount: number;
+  archiveTotal?: number;
+  isPackingZip?: boolean;
+  packProgress?: string | null;
+  onDownloadPack?: () => void;
   resolvedTheme?: ActiveTheme;
   onToggleTheme?: () => void;
 }
@@ -23,26 +28,59 @@ const DEVICE_LABELS: Record<DetectedDeviceType, string> = {
 export const CategoryPills: React.FC<CategoryPillsProps> = ({
   deviceMode,
   detectedDevice,
+  screenSizeLabel,
   onChangeDeviceMode,
   totalCount,
+  archiveTotal,
+  isPackingZip = false,
+  packProgress = null,
+  onDownloadPack,
   resolvedTheme = 'light',
   onToggleTheme,
 }) => {
   return (
     <div className="w-full flex flex-wrap items-center justify-between gap-3 pt-1 pb-3 border-b border-[#c9b086]/70 dark:border-[#38281a] text-xs">
-      {/* Left side: Clean Unboxed Tabular Count + Auto-Detected Device */}
-      <div className="flex items-center gap-2 text-[#5e432c] dark:text-[#b59d7d] font-medium">
+      {/* Left side: Coherent Showing X of Y+ Count + Auto-Detected Device & Exact Screen Size */}
+      <div className="flex flex-wrap items-center gap-2 text-[#5e432c] dark:text-[#b59d7d] font-medium">
         <span className="font-semibold text-[#24160b] dark:text-[#f5ead6] font-western-mono">
-          {totalCount > 0 ? `${totalCount.toLocaleString()} Wallpapers` : 'Wallpapers'}
+          {totalCount > 0 && archiveTotal && archiveTotal > totalCount
+            ? `Showing ${totalCount.toLocaleString()} of ${archiveTotal.toLocaleString()}+`
+            : totalCount > 0
+            ? `${totalCount.toLocaleString()} Wallpapers`
+            : 'Wallpapers'}
         </span>
         <span aria-hidden="true">·</span>
         <span className="font-western-mono text-[11px] text-[#8f341b] dark:text-[#d49a3a]">
           {DEVICE_LABELS[detectedDevice]}
+          {screenSizeLabel ? ` (${screenSizeLabel})` : ''}
         </span>
       </div>
 
-      {/* Right side: Device Screen Format Controls (All | Desktop | Phone | Tablet) + Theme Switch */}
+      {/* Right side: Download Pack (10 ZIP) + Device Screen Format Controls + Theme Switch */}
       <div className="flex flex-wrap items-center gap-2">
+        {onDownloadPack && totalCount > 0 && (
+          <button
+            id="btn-download-pack-zip"
+            type="button"
+            disabled={isPackingZip}
+            onClick={onDownloadPack}
+            className="western-btn-frame px-3 py-2 rounded-xl bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] border-2 border-[#6e2410] dark:border-[#f3d8a8]/60 font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 shadow-xs disabled:opacity-75"
+            title={`Download top ${Math.min(10, totalCount)} wallpapers fitted to your screen as a ZIP`}
+          >
+            {isPackingZip ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>{packProgress || 'Packing ZIP...'}</span>
+              </>
+            ) : (
+              <>
+                <PackageCheck className="w-3.5 h-3.5" />
+                <span>Download Pack ({Math.min(10, totalCount)} ZIP)</span>
+              </>
+            )}
+          </button>
+        )}
+
         <div
           role="group"
           aria-label="Screen and device format filter"
@@ -72,7 +110,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
                 ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
                 : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
             }`}
-            title="PC & Desktop 16:9 4K Wallpapers"
+            title="PC & Desktop Strict Landscape Wallpapers"
           >
             <Monitor className="w-3.5 h-3.5" />
             <span>PC</span>
@@ -87,7 +125,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
                 ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold shadow-xs'
                 : 'border-transparent hover:border-[#c2a472] dark:hover:border-[#493422] text-[#5e432c] hover:text-[#24160b] dark:text-[#b59d7d] dark:hover:text-[#f5ead6]'
             }`}
-            title="Phone 9:16 Portrait Wallpapers"
+            title="Phone Strict Portrait Wallpapers"
           >
             <Smartphone className="w-3.5 h-3.5" />
             <span>Phone</span>

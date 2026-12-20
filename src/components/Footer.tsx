@@ -1,17 +1,20 @@
 import React from 'react';
 import { WallpaperCategory } from '../types';
+import { SEO_COLLECTIONS, SeoCollection } from '../data/collections';
 import { CowboyHatIcon, FrontierMapDivider } from './WesternMotifs';
 
 export type LegalTab = 'privacy' | 'terms' | 'dmca' | 'contact';
 
 interface FooterProps {
   onSelectCategory?: (category: WallpaperCategory) => void;
+  onSelectCollection?: (collection: SeoCollection) => void;
   onOpenFavorites?: () => void;
   onOpenLegal?: (tab: LegalTab) => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   onSelectCategory,
+  onSelectCollection,
   onOpenFavorites,
   onOpenLegal,
 }) => {
@@ -53,28 +56,24 @@ export const Footer: React.FC<FooterProps> = ({
           {/* Col 2: Popular Categories */}
           <div>
             <h4 className="font-western-display font-bold text-[#24160b] dark:text-[#f5ead6] text-sm mb-3">
-              Popular Trails
+              Thematic Collections
             </h4>
             <ul className="space-y-2 text-xs">
-              {[
-                { id: 'western', label: 'Wild West & Frontier' },
-                { id: 'nature', label: 'Nature & Mountains' },
-                { id: 'amoled', label: 'Dark & AMOLED' },
-                { id: 'anime', label: 'Anime & Scenery 4K' },
-                { id: 'space', label: 'Deep Space & Galaxy' },
-                { id: 'minimalist', label: 'Minimalist Aesthetic' },
-                { id: 'cars', label: 'Classic & Supercars' },
-              ].map((cat) => (
-                <li key={cat.id}>
+              {SEO_COLLECTIONS.slice(0, 7).map((col) => (
+                <li key={col.slug}>
                   <a
-                    href={`/?category=${cat.id}`}
+                    href={col.path}
                     onClick={(e) => {
                       e.preventDefault();
-                      onSelectCategory?.(cat.id as WallpaperCategory);
+                      if (onSelectCollection) {
+                        onSelectCollection(col);
+                      } else {
+                        onSelectCategory?.(col.category);
+                      }
                     }}
                     className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                   >
-                    {cat.label}
+                    {col.label}
                   </a>
                 </li>
               ))}

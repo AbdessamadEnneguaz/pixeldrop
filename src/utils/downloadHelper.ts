@@ -1,6 +1,102 @@
+import JSZip from 'jszip';
 import { Wallpaper, DownloadResolution, DetectedDeviceType, DeviceMode } from '../types';
 
 const MOBILE_MAX_DIMENSION = 1920; // Safe for all Android WallpaperManager / GPU textures & iOS Safari canvas limits
+
+export interface DetectedScreenSize {
+  width: number;
+  height: number;
+  label: string;
+  deviceLabel: string;
+}
+
+/**
+ * Automatically detects the visitor's real physical screen resolution
+ * (CSS screen dimensions × devicePixelRatio, capped cleanly at 3840px max side
+ * and snapped to crisp standard screen profiles when within ~3%).
+ */
+export function getDetectedScreenSize(): DetectedScreenSize {
+  const device = detectDeviceType();
+  const deviceLabel = device === 'phone' ? 'Phone' : device === 'tablet' ? 'Tablet' : 'PC';
+  if (typeof window === 'undefined' || !window.screen) {
+    return { width: 1920, height: 1080, label: '1920×1080', deviceLabel };
+  }
+
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
+  let w = Math.round((window.screen.width || 1920) * dpr);
+  let h = Math.round((window.screen.height || 1080) * dpr);
+
+  // Guard against degenerate/sandboxed iframes
+  if (w < 320 || h < 320) {
+    return device === 'phone'
+      ? { width: 1080, height: 1920, label: '1080×1920', deviceLabel }
+      : { width: 1920, height: 1080, label: '1920×1080', deviceLabel };
+  }
+
+  // Cap longest side at 3840px (4K) so canvas export stays instantaneous
+  const maxSide = Math.max(w, h);
+  if (maxSide > 3840) {
+    const scale = 3840 / maxSide;
+    w = Math.round(w * scale);
+    h = Math.round(h * scale);
+  }
+
+  // Snap near-standard resolutions so labels read cleanly (e.g. 1920×1080 instead of 1919×1079)
+  const standards: Array<[number, number]> = [
+    [1920, 1080],
+    [2560, 1440],
+    [3840, 2160],
+    [1366, 768],
+    [1440, 900],
+    [1536, 864],
+    [2880, 1800],
+    [1080, 1920],
+    [1080, 2340],
+    [1080, 2400],
+    [1170, 2532],
+    [1179, 2556],
+    [1284, 2778],
+    [1290, 2796],
+    [1440, 3200],
+    [2048, 2732],
+    [2732, 2048],
+  ];
+  for (const [sw, sh] of standards) {
+    if (Math.abs(w - sw) <= 28 && Math.abs(h - sh) <= 28) {
+      w = sw;
+      h = sh;
+      break;
+    }
+  }
+
+  // Ensure even dimensions
+  w = Math.max(2, Math.round(w / 2) * 2);
+  h = Math.max(2, Math.round(h / 2) * 2);
+
+  return { width: w, height: h, label: `${w}×${h}`, deviceLabel };
+}
+
+/**
+ * Builds a direct Pinterest Pin creation share link (opens safely in a new tab via anchor tag).
+ */
+export function buildPinterestShareUrl(wallpaper: Wallpaper, pageUrl?: string): string {
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : 'https://pixeldrop-orcin.vercel.app';
+  const sharePage =
+    pageUrl ||
+    `${origin}/?wallpaper=${encodeURIComponent(wallpaper.id)}`;
+  const media =
+    wallpaper.thumbUrl ||
+    wallpaper.rawSrc?.large ||
+    wallpaper.imageUrl ||
+    wallpaper.fullUrl ||
+    wallpaper.url ||
+    '';
+  const description = `${wallpaper.title || 'Ultra HD Wallpaper'} — Free download for Desktop & Mobile on PixelDrop`;
+  return `https://pinterest.com/pin/create/button/?url=${encodeURIComponent(
+    sharePage
+  )}&media=${encodeURIComponent(media)}&description=${encodeURIComponent(description)}`;
+}
 
 /**
  * Automatically detects whether the visitor is using a Phone, Tablet, or PC/Desktop.
@@ -46,10 +142,7 @@ export function isMobileDevice(): boolean {
 }
 
 export function getDefaultDownloadResolution(): DownloadResolution {
-  const device = detectDeviceType();
-  if (device === 'phone') return 'mobile';
-  if (device === 'tablet') return 'tablet';
-  return 'original';
+  return 'screen';
 }
 
 /**
@@ -325,46 +418,142 @@ export async function convertBlobToPhoneSafeJpeg(
   });
 }
 
-function triggerBlobSave(blob: Blob, filename: string): void {
-  const blobUrl = URL.createObjectURL(blob);
-  const trigger = () => {
-    const link = document.createElement('a');
-    link.href = blobUrl;
-    link.download = filename;
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  trigger();
-
-  // On mobile, if tab was backgrounded by a sponsor tab opening at tap time,
-  // re-fire cleanly as soon as focus returns if needed, then revoke safely.
-  if (typeof document !== 'undefined' && document.hidden) {
-    const onReturn = () => {
-      if (!document.hidden) {
-        trigger();
-        document.removeEventListener('visibilitychange', onReturn);
-      }
-    };
-    document.addEventListener('visibilitychange', onReturn);
-    setTimeout(() => document.removeEventListener('visibilitychange', onReturn), 45000);
+/**
+ * Center-crops (object-fit: cover) any image Blob to exact target dimensions
+ * and outputs a clean high-quality Baseline JPEG (0.93 quality).
+ */
+export async function cropBlobToExactSize(
+  rawBlob: Blob,
+  targetW: number,
+  targetH: number
+): Promise<Blob> {
+  if (typeof document === 'undefined' || targetW <= 0 || targetH <= 0) {
+    return new Blob([rawBlob], { type: 'image/jpeg' });
   }
 
+  const drawCover = (
+    ctx: CanvasRenderingContext2D,
+    source: CanvasImageSource,
+    srcW: number,
+    srcH: number
+  ) => {
+    const srcRatio = srcW / srcH;
+    const dstRatio = targetW / targetH;
+    let sx = 0;
+    let sy = 0;
+    let sw = srcW;
+    let sh = srcH;
+    if (srcRatio > dstRatio) {
+      sw = Math.round(srcH * dstRatio);
+      sx = Math.round((srcW - sw) / 2);
+    } else if (srcRatio < dstRatio) {
+      sh = Math.round(srcW / dstRatio);
+      sy = Math.round((srcH - sh) / 2);
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, targetW, targetH);
+  };
+
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(rawBlob);
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        drawCover(ctx, bitmap, bitmap.width, bitmap.height);
+        bitmap.close();
+        const encoded = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.93)
+        );
+        if (encoded && encoded.size > 0) return encoded;
+      } else {
+        bitmap.close();
+      }
+    } catch {
+      // Fallback to Image decode below
+    }
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(rawBlob);
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          drawCover(ctx, img, img.naturalWidth, img.naturalHeight);
+          canvas.toBlob(
+            (convertedBlob) => {
+              URL.revokeObjectURL(objUrl);
+              resolve(
+                convertedBlob && convertedBlob.size > 0
+                  ? convertedBlob
+                  : new Blob([rawBlob], { type: 'image/jpeg' })
+              );
+            },
+            'image/jpeg',
+            0.93
+          );
+          return;
+        }
+      } catch {
+        // Fallback below
+      }
+      URL.revokeObjectURL(objUrl);
+      resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
+    };
+    img.src = objUrl;
+  });
+}
+
+const activeDownloadKeys = new Map<string, number>();
+
+function triggerBlobSave(blob: Blob, filename: string): void {
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
 }
 
 /**
  * Downloads the wallpaper through /api/download.
- * On mobile (or 'mobile' resolution), automatically enforces <= 1920px dimensions
- * and clean Baseline JPEG encoding so every phone applies the wallpaper smoothly.
+ * Supports exact screen size center-crop ('screen') as well as Mobile HD, 1080p, QHD, 4K, and Original.
  */
 export async function downloadWallpaperDirectly(
   wallpaper: Wallpaper,
   resolution: DownloadResolution = getDefaultDownloadResolution(),
   onProgress?: (status: string) => void
 ): Promise<void> {
+  const dedupeKey = `${wallpaper?.id || wallpaper?.url || 'unknown'}|${resolution}`;
+  const now = Date.now();
+  const lastStarted = activeDownloadKeys.get(dedupeKey);
+  if (lastStarted && now - lastStarted < 2000) {
+    return;
+  }
+  activeDownloadKeys.set(dedupeKey, now);
+  setTimeout(() => {
+    if (activeDownloadKeys.get(dedupeKey) === now) {
+      activeDownloadKeys.delete(dedupeKey);
+    }
+  }, 2000);
+
+  const isScreenProfile = resolution === 'screen';
+  const detectedScreen = isScreenProfile ? getDetectedScreenSize() : null;
   const isPhoneProfile = resolution === 'mobile';
   const maxDimensionForProfile =
     resolution === 'mobile'
@@ -373,10 +562,12 @@ export async function downloadWallpaperDirectly(
       ? 1920
       : resolution === 'qhd'
       ? 2560
+      : isScreenProfile && detectedScreen
+      ? Math.max(detectedScreen.width, detectedScreen.height)
       : 0;
-  const shouldOptimizeJpeg = maxDimensionForProfile > 0;
+  const shouldOptimizeJpeg = !isScreenProfile && maxDimensionForProfile > 0;
 
-  const targetUrl = getOriginalHighResUrl(wallpaper, resolution);
+  const targetUrl = getOriginalHighResUrl(wallpaper, isScreenProfile ? 'original' : resolution);
   const fallbackUrl = getPhoneSafeFallbackUrl(wallpaper);
 
   if (!targetUrl && !fallbackUrl) {
@@ -385,22 +576,27 @@ export async function downloadWallpaperDirectly(
   }
 
   const cleanId = String(wallpaper.id || 'wallpaper').replace(
-    /^pexels-|^pixabay-|^wallhaven-|^unsplash-|^pinterest-rss-|^pinterest-/,
+    /^pexels-|^pixabay-|^wallhaven-|^unsplash-|^pinterest-rss-|^pinterest-|^pd-[a-d]-/,
     ''
   );
   const rawExt = (targetUrl || fallbackUrl).toLowerCase().includes('.png') ? '.png' : '.jpg';
-  let filename = isPhoneProfile
-    ? `PixelDrop-Mobile-HD-${cleanId}.jpg`
-    : resolution === 'fhd'
-    ? `PixelDrop-1080p-${cleanId}.jpg`
-    : resolution === 'qhd'
-    ? `PixelDrop-2K-QHD-${cleanId}.jpg`
-    : resolution === 'original'
-    ? `PixelDrop-4K-${cleanId}${rawExt}`
-    : `PixelDrop-4K-${cleanId}-${resolution}${rawExt}`;
+  let filename =
+    isScreenProfile && detectedScreen
+      ? `PixelDrop-${detectedScreen.width}x${detectedScreen.height}-${cleanId}.jpg`
+      : isPhoneProfile
+      ? `PixelDrop-Mobile-HD-${cleanId}.jpg`
+      : resolution === 'fhd'
+      ? `PixelDrop-1080p-${cleanId}.jpg`
+      : resolution === 'qhd'
+      ? `PixelDrop-2K-QHD-${cleanId}.jpg`
+      : resolution === 'original'
+      ? `PixelDrop-4K-${cleanId}${rawExt}`
+      : `PixelDrop-4K-${cleanId}-${resolution}${rawExt}`;
 
   onProgress?.(
-    shouldOptimizeJpeg
+    isScreenProfile && detectedScreen
+      ? `Fitting to your screen (${detectedScreen.label})...`
+      : shouldOptimizeJpeg
       ? `Preparing ${resolution === 'mobile' ? 'Mobile HD' : resolution === 'fhd' ? 'Full HD 1080p' : 'QHD 2K'} image...`
       : 'Contacting high-speed download proxy...'
   );
@@ -416,6 +612,14 @@ export async function downloadWallpaperDirectly(
     if (response.ok) {
       const rawBlob = await response.blob();
       if (rawBlob.size > 0) {
+        if (isScreenProfile && detectedScreen) {
+          onProgress?.(`Cropping exact ${detectedScreen.label} JPEG...`);
+          const cropped = await cropBlobToExactSize(rawBlob, detectedScreen.width, detectedScreen.height);
+          triggerBlobSave(cropped, filename);
+          onProgress?.(`Saved ${detectedScreen.label} wallpaper!`);
+          return;
+        }
+
         if (shouldOptimizeJpeg) {
           onProgress?.(
             resolution === 'mobile'
@@ -468,7 +672,7 @@ export async function downloadWallpaperDirectly(
   // Fallback: Direct Proxy Link Trigger
   onProgress?.('Starting download stream...');
   const streamUrl =
-    shouldOptimizeJpeg && fallbackUrl
+    (shouldOptimizeJpeg || isScreenProfile) && fallbackUrl
       ? `/api/download?url=${encodeURIComponent(fallbackUrl)}${mobileParam}${maxWParam}&filename=${encodeURIComponent(filename)}`
       : proxyUrl;
 
@@ -481,4 +685,92 @@ export async function downloadWallpaperDirectly(
   document.body.removeChild(proxyLink);
 
   onProgress?.('Download initiated!');
+}
+
+/**
+ * Bundles up to 10 wallpapers from the active theme/search into a single client-side ZIP file
+ * sized cleanly for the user's screen so Vercel serverless payload limits are never exceeded.
+ */
+export async function downloadWallpaperPackZip(
+  wallpapers: Wallpaper[],
+  packLabel: string,
+  onProgress?: (completed: number, total: number) => void
+): Promise<{ savedCount: number; filename: string }> {
+  const selected = wallpapers.slice(0, 10);
+  if (selected.length === 0) {
+    throw new Error('No wallpapers available to pack');
+  }
+
+  const detectedScreen = getDetectedScreenSize();
+  const maxSide = Math.min(Math.max(detectedScreen.width, detectedScreen.height), 2560);
+  const zip = new JSZip();
+  const slug = (packLabel || 'pixeldrop')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || 'pack';
+  const folder = zip.folder(`pixeldrop-${slug}`);
+  let completed = 0;
+  let savedCount = 0;
+
+  const concurrency = 3;
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < selected.length) {
+      const idx = cursor++;
+      const wp = selected[idx];
+      const primaryUrl = getOriginalHighResUrl(wp, 'qhd') || getPhoneSafeFallbackUrl(wp);
+      const fallbackUrl = getPhoneSafeFallbackUrl(wp);
+      const cleanId = String(wp.id || idx + 1).replace(
+        /^pexels-|^pixabay-|^wallhaven-|^unsplash-|^pinterest-rss-|^pinterest-|^pd-[a-d]-/,
+        ''
+      );
+      const itemName = `${String(idx + 1).padStart(2, '0')}-${slug}-${cleanId}.jpg`;
+      const fallbackParam =
+        fallbackUrl && fallbackUrl !== primaryUrl
+          ? `&fallback=${encodeURIComponent(fallbackUrl)}`
+          : '';
+      const proxyUrl = `/api/download?url=${encodeURIComponent(
+        primaryUrl || fallbackUrl
+      )}${fallbackParam}&maxw=${maxSide}&filename=${encodeURIComponent(itemName)}`;
+
+      try {
+        const res = await fetch(proxyUrl);
+        if (res.ok) {
+          const rawBlob = await res.blob();
+          if (rawBlob.size > 0) {
+            const sizedBlob = await cropBlobToExactSize(
+              rawBlob,
+              detectedScreen.width,
+              detectedScreen.height
+            );
+            const buf = await sizedBlob.arrayBuffer();
+            folder?.file(itemName, buf);
+            savedCount++;
+          }
+        }
+      } catch {
+        // Skip failed item and keep packing the rest cleanly
+      } finally {
+        completed++;
+        onProgress?.(completed, selected.length);
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, selected.length) }, () => worker()));
+
+  if (savedCount === 0) {
+    throw new Error('Could not fetch wallpapers for ZIP pack');
+  }
+
+  const readme = `PixelDrop Wallpaper Pack: ${packLabel}\nResolution: ${detectedScreen.label}\nCount: ${savedCount} wallpapers\nSource: https://pixeldrop-orcin.vercel.app/\n`;
+  folder?.file('README.txt', readme);
+
+  const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+  const filename = `PixelDrop-${slug}-${savedCount}-Pack-${detectedScreen.width}x${detectedScreen.height}.zip`;
+  triggerBlobSave(zipBlob, filename);
+
+  return { savedCount, filename };
 }

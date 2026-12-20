@@ -11,6 +11,11 @@ import {
   PexelsApiResponse,
   generateFallbackPexelsBatch,
 } from './pexels';
+import {
+  stripNoiseKeywords,
+  isBlacklistedText,
+  matchesStrictOrientation,
+} from '../utils/qualityFilter';
 
 // ==========================================
 // 1. API Key Accessors (Pexels & Pixabay)
@@ -55,23 +60,23 @@ export interface PixabayApiResponse {
   hits: PixabayHit[];
 }
 
-// Category search queries
+// Clean scenic category search queries (zero "4K"/"wallpaper"/"background" noise)
 const CATEGORY_SEARCH_QUERIES: Record<WallpaperCategory, string> = {
-  all: 'wallpaper 4k background',
-  trending: 'trending 4k wallpaper popular stunning',
-  anime: 'anime aesthetic scenery fantasy japan',
-  fantasy: 'fantasy magical landscape mystical epic concept art',
-  cyberpunk: 'cyberpunk neon city night futuristic',
-  nature: 'nature landscape mountain ocean 4k',
-  minimalist: 'minimalist architecture abstract texture',
-  tech: 'technology coding computer dark matrix',
-  abstract: 'abstract 3d geometric gradient wallpaper',
-  dark: 'dark black amoled minimalist night',
-  space: 'galaxy space nebula stars universe cosmos',
-  city: 'city skyline tokyo new york architecture',
-  amoled: 'amoled 4k black oled minimal dark wallpaper',
-  cars: 'supercar luxury car sports automotive 4k wallpaper',
-  western: 'wild west desert canyon cowboy horse sunset frontier 4k',
+  all: 'mountain lake landscape sunset horizon',
+  trending: 'dramatic alpine peak sunset ocean cliffs',
+  anime: 'anime scenery sunset sky japan',
+  fantasy: 'fantasy castle mountains concept art',
+  cyberpunk: 'cyberpunk neon city night rain tokyo',
+  nature: 'scenic mountain lake forest sunrise',
+  minimalist: 'minimalist architecture clean horizon shadows',
+  tech: 'dark futuristic architecture minimal light',
+  abstract: 'abstract 3d geometric dark gradient art',
+  dark: 'dark moody forest night obsidian minimal',
+  space: 'milky way galaxy nebula stars night sky',
+  city: 'city skyline twilight night architecture',
+  amoled: 'obsidian black minimal dark night sky',
+  cars: 'porsche supercar dark studio mountain road',
+  western: 'red rock desert canyon sunset horizon',
 };
 
 // ==========================================
@@ -226,7 +231,9 @@ export async function fetchFromPexels(
   orientation?: string,
   _sourceFilter: WallpaperSourceFilter = 'all'
 ): Promise<Wallpaper[]> {
-  const query = searchQuery.trim() || CATEGORY_SEARCH_QUERIES[category] || 'wallpaper 4k';
+  const rawInput = searchQuery.trim();
+  const strippedInput = stripNoiseKeywords(rawInput);
+  const query = strippedInput || CATEGORY_SEARCH_QUERIES[category] || 'mountain lake landscape sunset';
   const searchParams = new URLSearchParams({
     page: String(page),
     per_page: String(perPage),
@@ -253,53 +260,52 @@ export async function fetchFromPexels(
   try {
     const res = await fetch(targetUrl);
 
-    console.log(`📡 [Multi-Proxy Search] HTTP Response received:`, {
-      url: targetUrl,
-      status: res.status,
-      statusText: res.statusText,
-      ok: res.ok,
-    });
-
     if (res.ok) {
       const data: any = await res.json();
 
-      console.log(`📦 [Multi-Proxy Search] Response JSON payload:`, {
-        page: data.page,
-        per_page: data.per_page,
-        total_results: data.total_results,
-        source: data.source,
-        wallpapersCount: data.wallpapers?.length || 0,
-        receivedPhotosCount: data.photos?.length || 0,
-        isFallback: Boolean(data.fallback),
-      });
-
       if (data.wallpapers && data.wallpapers.length > 0) {
-        const mapped = data.wallpapers.map((w: any) => ({
-          id: w.id,
-          url: w.fullUrl || w.url,
-          thumbnail: w.thumbUrl || w.thumbnail,
-          fullUrl: w.fullUrl || w.url,
-          thumbUrl: w.thumbUrl || w.thumbnail,
-          imageUrl: w.thumbUrl || w.thumbnail,
-          title: w.title || 'PixelDrop 4K Wallpaper',
-          authorName: w.authorName || 'PixelDrop Studio',
-          authorProfile: '',
-          authorLink: '',
-          category: (category || w.category || 'all') as WallpaperCategory,
-          width: w.width || 1920,
-          height: w.height || 1080,
-          tags: [w.category || category || 'wallpaper', '4k', 'wallpaper', 'pixeldrop'].filter(
-            (t, idx, arr) => t && arr.indexOf(t) === idx
-          ),
-          description: '4K Ultra HD wallpaper curated by PixelDrop',
-          source: w.source || 'pexels',
-          views: 1200 + Math.floor(Math.random() * 800),
-          downloads: 450 + Math.floor(Math.random() * 300),
-          likes: 89 + Math.floor(Math.random() * 150),
-          orientation: w.orientation || (w.width >= w.height ? 'landscape' : 'portrait'),
-          color: w.color || w.avg_color || color || '#18181b',
-          rawSrc: w.src,
-        }));
+        const oriFilter =
+          orientation === 'landscape' || orientation === 'portrait' || orientation === 'square'
+            ? orientation
+            : 'all';
+        const mapped: Wallpaper[] = data.wallpapers
+          .map((w: any) => {
+            const width = Number(w.width) || 1920;
+            const height = Number(w.height) || 1080;
+            const derivedOri: 'landscape' | 'portrait' | 'square' =
+              width > height ? 'landscape' : width < height ? 'portrait' : 'square';
+            return {
+              id: w.id,
+              url: w.fullUrl || w.url,
+              thumbnail: w.thumbUrl || w.thumbnail,
+              fullUrl: w.fullUrl || w.url,
+              thumbUrl: w.thumbUrl || w.thumbnail,
+              imageUrl: w.thumbUrl || w.thumbnail,
+              title: w.title || 'PixelDrop Scenic Artwork',
+              authorName: w.authorName || 'PixelDrop Studio',
+              authorProfile: '',
+              authorLink: '',
+              category: (category || w.category || 'all') as WallpaperCategory,
+              width,
+              height,
+              tags: [w.category || category || 'scenic', 'pixeldrop'].filter(
+                (t, idx, arr) => t && arr.indexOf(t) === idx
+              ),
+              description: `${w.title || 'Scenic high-resolution artwork'} curated by PixelDrop`,
+              source: w.source || 'pexels',
+              views: 1200 + Math.floor(Math.random() * 800),
+              downloads: 450 + Math.floor(Math.random() * 300),
+              likes: 89 + Math.floor(Math.random() * 150),
+              orientation: derivedOri,
+              color: w.color || w.avg_color || color || '#18181b',
+              rawSrc: w.src,
+            };
+          })
+          .filter((wp: Wallpaper) => {
+            if (isBlacklistedText(`${wp.title} ${wp.description}`, rawInput)) return false;
+            if (!matchesStrictOrientation(wp.width, wp.height, oriFilter)) return false;
+            return true;
+          });
         aggregatorCache.set(targetUrl, { data: mapped, expiresAt: Date.now() + AGGREGATOR_CACHE_TTL_MS });
         return mapped;
       }
@@ -433,7 +439,7 @@ export async function fetchAggregatedWallpapers(
 
       return {
         wallpapers: serverWallpapers,
-        total: Math.max(1200, page * perPage + 800),
+        total: Math.max(serverWallpapers.length * 16, 480),
         hasMore: serverWallpapers.length >= 4 && page < 25,
         sources: {
           pexelsCount: pexelsCount + unsplashCount + wallhavenCount + pinterestCount,
@@ -446,17 +452,23 @@ export async function fetchAggregatedWallpapers(
   }
 
   // Curated high-resolution fallback dataset if network/offline
-  const fallbackList = generateFallbackPexelsBatch(page, perPage, category, cleanSearch).map((wp) => ({
-    ...wp,
-    id: `curated-${wp.id}-${page}`,
-    source: 'pexels' as const,
-    imageUrl: wp.thumbUrl,
-    authorProfile: wp.authorLink || 'https://www.pexels.com',
-  }));
+  const oriFilter =
+    orientation === 'landscape' || orientation === 'portrait' || orientation === 'square'
+      ? orientation
+      : 'all';
+  const fallbackList = generateFallbackPexelsBatch(page, perPage, category, cleanSearch)
+    .map((wp) => ({
+      ...wp,
+      id: `curated-${wp.id}-${page}`,
+      source: 'pexels' as const,
+      imageUrl: wp.thumbUrl,
+      authorProfile: wp.authorLink || 'https://www.pexels.com',
+    }))
+    .filter((wp) => matchesStrictOrientation(wp.width, wp.height, oriFilter));
 
   return {
     wallpapers: fallbackList,
-    total: 300,
+    total: Math.max(fallbackList.length * 8, 120),
     hasMore: page < 10,
     sources: {
       pexelsCount: fallbackList.length,

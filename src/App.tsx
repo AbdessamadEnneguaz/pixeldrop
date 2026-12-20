@@ -8,7 +8,18 @@ import {
   PexelsColorPalette,
   PexelsResolutionRange,
 } from './types';
-import { detectDeviceType, getDeviceModeFromDevice } from './utils/downloadHelper';
+import {
+  detectDeviceType,
+  getDeviceModeFromDevice,
+  getDetectedScreenSize,
+  downloadWallpaperPackZip,
+} from './utils/downloadHelper';
+import { matchesStrictOrientation } from './utils/qualityFilter';
+import {
+  SEO_COLLECTIONS,
+  SeoCollection,
+  getCollectionByPath,
+} from './data/collections';
 import { fetchAggregatedWallpapers } from './services/multiApiAggregator';
 import { useDebounce } from './hooks/useDebounce';
 import { useSystemTheme } from './hooks/useSystemTheme';
@@ -68,6 +79,12 @@ export default function App() {
   } = useSystemTheme();
 
   const detectedDevice = useMemo<DetectedDeviceType>(() => detectDeviceType(), []);
+  const screenSize = useMemo(() => getDetectedScreenSize(), []);
+
+  const [activeCollection, setActiveCollection] = useState<SeoCollection | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return getCollectionByPath(window.location.pathname) || null;
+  });
 
   const [activeTab, setActiveTab] = useState<'wallpapers' | 'favorites'>(() => {
     const t = readInitialUrlParam('tab');
@@ -77,10 +94,18 @@ export default function App() {
     return 'wallpapers';
   });
   const [selectedCategory, setSelectedCategory] = useState<WallpaperCategory>(() => {
+    if (typeof window !== 'undefined') {
+      const col = getCollectionByPath(window.location.pathname);
+      if (col) return col.category;
+    }
     const cat = readInitialUrlParam('category').toLowerCase();
     return (VALID_CATEGORIES.has(cat) ? cat : 'all') as WallpaperCategory;
   });
   const [deviceMode, setDeviceMode] = useState<DeviceMode>(() => {
+    if (typeof window !== 'undefined') {
+      const col = getCollectionByPath(window.location.pathname);
+      if (col) return col.deviceMode;
+    }
     const ori = readInitialUrlParam('orientation').toLowerCase();
     if (ori === 'portrait') return 'phone';
     if (ori === 'landscape') return 'desktop';
@@ -99,7 +124,15 @@ export default function App() {
 
   const [selectedColor, setSelectedColor] = useState<PexelsColorPalette>('all');
   const [selectedResolution, setSelectedResolution] = useState<PexelsResolutionRange>('all');
-  const [searchQuery, setSearchQuery] = useState(() => readInitialUrlParam('query'));
+  const [searchQuery, setSearchQuery] = useState(() => {
+    const q = readInitialUrlParam('query');
+    if (q) return q;
+    if (typeof window !== 'undefined') {
+      const col = getCollectionByPath(window.location.pathname);
+      if (col) return col.query;
+    }
+    return '';
+  });
 
   // Snappy search debounce (160ms) so typing feels instant
   const debouncedSearch = useDebounce(searchQuery, 160);
@@ -107,10 +140,13 @@ export default function App() {
   // Infinite Scroll & Wallpapers State
   const [wallpapers, setWallpapers] = useState<Wallpaper[]>([]);
   const [deadImageIds, setDeadImageIds] = useState<Set<string>>(() => new Set());
+  const [mismatchedOrientationIds, setMismatchedOrientationIds] = useState<Set<string>>(() => new Set());
   const [page, setPage] = useState(1);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const [totalIndexed, setTotalIndexed] = useState(12000);
+  const [totalIndexed, setTotalIndexed] = useState(480);
+  const [isPackingZip, setIsPackingZip] = useState(false);
+  const [packProgress, setPackProgress] = useState<string | null>(null);
   const isFetchingRef = useRef(false);
 
   // Modals state
@@ -143,10 +179,44 @@ export default function App() {
     }
   }, [wallpapers]);
 
+  // Listen for browser back/forward navigation between /wallpapers/:slug collections
+  useEffect(() => {
+    const onPopState = () => {
+      const col = getCollectionByPath(window.location.pathname);
+      if (col) {
+        setActiveCollection(col);
+        setSelectedCategory(col.category);
+        setDeviceMode(col.deviceMode);
+        setSearchQuery(col.query);
+        setActiveTab('wallpapers');
+      } else {
+        setActiveCollection(null);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateToCollection = useCallback((col: SeoCollection) => {
+    setActiveCollection(col);
+    setSelectedCategory(col.category);
+    setDeviceMode(col.deviceMode);
+    setSearchQuery(col.query);
+    setActiveTab('wallpapers');
+    setPage(1);
+    setMismatchedOrientationIds(new Set());
+    try {
+      window.history.pushState(null, '', col.path);
+    } catch {
+      // Ignore history errors in restricted contexts
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   // Dynamic SEO title, description, canonical URL, and OpenGraph sync
   useEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
-    const catLabel = CATEGORY_SEO_LABELS[selectedCategory] || '4K & Ultra HD';
+    const catLabel = CATEGORY_SEO_LABELS[selectedCategory] || 'Ultra HD';
     const orientLabel =
       deviceMode === 'phone'
         ? 'for iPhone & Android '
@@ -156,29 +226,37 @@ export default function App() {
         ? 'for Desktop PC '
         : '';
 
-    const pageTitle = debouncedSearch
-      ? `${debouncedSearch} Wallpapers 4K – PixelDrop`
+    const pageTitle = activeCollection
+      ? activeCollection.title
+      : debouncedSearch
+      ? `${debouncedSearch} Wallpapers – PixelDrop`
       : selectedCategory !== 'all' || deviceMode !== 'all'
       ? `${catLabel} Wallpapers ${orientLabel}– PixelDrop`.replace(/\s+/g, ' ').trim()
-      : 'PixelDrop – Free 4K & Ultra HD Wallpapers for Mobile & PC';
+      : 'PixelDrop – Free Ultra HD Wallpapers for Mobile & PC';
 
-    const pageDesc = debouncedSearch
-      ? `Browse and download free 4K, QHD & 1080p ${debouncedSearch} wallpapers ${orientLabel}with instant mobile-safe formatting on PixelDrop.`
-      : `Download free ${catLabel.toLowerCase()} wallpapers in Mobile HD, 1080p, QHD 2K & 4K for iPhone, Android, Tablet, and PC on PixelDrop.`;
+    const pageDesc = activeCollection
+      ? activeCollection.description
+      : debouncedSearch
+      ? `Browse and download free ${debouncedSearch} wallpapers ${orientLabel}auto-fitted to your exact screen resolution on PixelDrop.`
+      : `Download free ${catLabel.toLowerCase()} wallpapers auto-fitted to your exact screen resolution for iPhone, Android, Tablet, and PC on PixelDrop.`;
 
     document.title = pageTitle;
 
-    const params = new URLSearchParams();
-    if (selectedCategory !== 'all') params.set('category', selectedCategory);
-    if (orientation !== 'all') params.set('orientation', orientation);
-    if (debouncedSearch.trim()) params.set('query', debouncedSearch.trim());
-    const qs = params.toString();
-    const canonicalUrl = `${window.location.origin}/${qs ? `?${qs}` : ''}`;
-
-    try {
-      window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
-    } catch {
-      // Ignore history errors in restricted contexts
+    let canonicalUrl = `${window.location.origin}/`;
+    if (activeCollection) {
+      canonicalUrl = `${window.location.origin}${activeCollection.path}`;
+    } else {
+      const params = new URLSearchParams();
+      if (selectedCategory !== 'all') params.set('category', selectedCategory);
+      if (orientation !== 'all') params.set('orientation', orientation);
+      if (debouncedSearch.trim()) params.set('query', debouncedSearch.trim());
+      const qs = params.toString();
+      canonicalUrl = `${window.location.origin}/${qs ? `?${qs}` : ''}`;
+      try {
+        window.history.replaceState(null, '', qs ? `/?${qs}` : '/');
+      } catch {
+        // Ignore history errors in restricted contexts
+      }
     }
 
     const setMeta = (selector: string, content: string) => {
@@ -194,15 +272,15 @@ export default function App() {
 
     const canonicalEl = document.querySelector('link[rel="canonical"]');
     if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
-  }, [selectedCategory, deviceMode, orientation, debouncedSearch]);
+  }, [activeCollection, selectedCategory, deviceMode, orientation, debouncedSearch]);
 
-  // Initial and Category/Search/Color/Resolution load (generous 36-item batch, Pinterest always blended)
+  // Initial and Category/Search/Color/Resolution load (generous 40-item batch for strict filtering headroom)
   const loadInitialWallpapers = useCallback(async () => {
     isFetchingRef.current = true;
     setIsLoadingMore(true);
-    const batchSize = 36;
+    const batchSize = 40;
     const effectiveQuery =
-      deviceMode === 'tablet' && !debouncedSearch.trim() ? 'tablet 4k aesthetic' : debouncedSearch;
+      deviceMode === 'tablet' && !debouncedSearch.trim() ? 'scenic tablet landscape aesthetic' : debouncedSearch;
 
     try {
       const res = await fetchAggregatedWallpapers(
@@ -218,6 +296,7 @@ export default function App() {
 
       setWallpapers(res.wallpapers);
       setDeadImageIds(new Set());
+      setMismatchedOrientationIds(new Set());
       setPage(1);
       setHasMore(res.hasMore);
       setTotalIndexed(res.total);
@@ -302,42 +381,27 @@ export default function App() {
     });
   }, []);
 
-  // Filtered Wallpapers computation: never collapse results to tiny counts; prioritize matching orientation first
+  const handleOrientationMismatch = useCallback((id: string) => {
+    setMismatchedOrientationIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
+
+  // STRICT Filtered Wallpapers computation:
+  // PC / landscape ONLY displays true landscape images (width > height && ratio >= 1.2).
+  // Phone / portrait ONLY displays true portrait images (height > width && ratio >= 1.15).
   const filteredWallpapers = useMemo(() => {
-    let list = deadImageIds.size > 0
-      ? wallpapers.filter((w) => !deadImageIds.has(w.id))
-      : wallpapers;
+    let list = wallpapers.filter((w) => !deadImageIds.has(w.id) && !mismatchedOrientationIds.has(w.id));
 
     if (activeTab === 'favorites') {
       list = list.filter((w) => favorites.includes(w.id));
     }
 
     if (orientation !== 'all') {
-      const matched = list.filter((w) => w.orientation === orientation);
-      const others = list.filter((w) => w.orientation !== orientation);
-      if (matched.length >= 18) {
-        const hasPinterest = matched.some((w) => w.source === 'Pinterest');
-        if (hasPinterest) {
-          list = matched;
-        } else {
-          const pinItems = others.filter((w) => w.source === 'Pinterest').slice(0, Math.max(6, Math.ceil(list.length / 6)));
-          if (pinItems.length > 0) {
-            const blended: typeof list = [];
-            let pIdx = 0;
-            matched.forEach((item, idx) => {
-              blended.push(item);
-              if ((idx + 1) % 5 === 0 && pIdx < pinItems.length) {
-                blended.push(pinItems[pIdx++]);
-              }
-            });
-            list = blended;
-          } else {
-            list = matched;
-          }
-        }
-      } else {
-        list = [...matched, ...others];
-      }
+      list = list.filter((w) => matchesStrictOrientation(w.width, w.height, orientation));
     }
 
     if (selectedResolution === 'large') {
@@ -349,7 +413,28 @@ export default function App() {
     }
 
     return list;
-  }, [wallpapers, deadImageIds, activeTab, orientation, favorites, selectedResolution]);
+  }, [wallpapers, deadImageIds, mismatchedOrientationIds, activeTab, orientation, favorites, selectedResolution]);
+
+  const handleDownloadPack = useCallback(async () => {
+    if (isPackingZip || filteredWallpapers.length === 0) return;
+    setIsPackingZip(true);
+    setPackProgress(`0/${Math.min(10, filteredWallpapers.length)}`);
+    const packLabel = activeCollection?.label || debouncedSearch || (selectedCategory !== 'all' ? selectedCategory : 'pixeldrop-curated');
+    try {
+      await downloadWallpaperPackZip(filteredWallpapers, packLabel, (done, total) => {
+        setPackProgress(`${done}/${total}`);
+      });
+      setPackProgress('ZIP Saved!');
+    } catch (err) {
+      console.error('Pack ZIP download failed:', err);
+      setPackProgress('Retry Pack');
+    } finally {
+      setTimeout(() => {
+        setIsPackingZip(false);
+        setPackProgress(null);
+      }, 2200);
+    }
+  }, [isPackingZip, filteredWallpapers, activeCollection, debouncedSearch, selectedCategory]);
 
   const handleNextWallpaper = useCallback(() => {
     if (!selectedWallpaper || filteredWallpapers.length === 0) return;
@@ -435,13 +520,11 @@ export default function App() {
         {/* Wallpapers Discovery View */}
         {activeTab === 'wallpapers' && (
           <>
-            {/* Compact Top Ad Banner (non-intrusive, top-only placement) */}
-            <TopAdBanner />
-
-            {/* Western Frontier Hero Section */}
+            {/* Western Frontier Hero Section (Above the fold — unobstructed by ads) */}
             <PixelDropHero
               searchQuery={searchQuery}
               onSearchChange={(val) => {
+                setActiveCollection(null);
                 setSearchQuery(val);
                 if (val.trim()) {
                   setSelectedCategory('all');
@@ -451,26 +534,38 @@ export default function App() {
               }}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
+                setActiveCollection(null);
                 setSelectedCategory(cat);
                 setSearchQuery('');
               }}
-              totalCount={totalIndexed}
+              totalCount={Math.max(totalIndexed, filteredWallpapers.length)}
+              showingCount={filteredWallpapers.length}
+              headingOverride={activeCollection?.h1}
+              descriptionOverride={activeCollection?.introCopy}
+              badgeOverride={activeCollection?.badge}
             />
 
-            {/* Device Auto-Detection Format Selector & Theme Toggle */}
+            {/* Device Auto-Detection Format Selector, ZIP Pack & Theme Toggle */}
             <CategoryPills
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
+                setActiveCollection(null);
                 setSelectedCategory(cat);
                 setSearchQuery('');
               }}
               deviceMode={deviceMode}
               detectedDevice={detectedDevice}
+              screenSizeLabel={screenSize.label}
               onChangeDeviceMode={(mode) => {
                 setDeviceMode(mode);
+                setMismatchedOrientationIds(new Set());
                 setPage(1);
               }}
               totalCount={filteredWallpapers.length}
+              archiveTotal={Math.max(totalIndexed, filteredWallpapers.length)}
+              isPackingZip={isPackingZip}
+              packProgress={packProgress}
+              onDownloadPack={handleDownloadPack}
               resolvedTheme={resolvedTheme}
               onToggleTheme={toggleTheme}
             />
@@ -494,6 +589,9 @@ export default function App() {
               totalResults={filteredWallpapers.length}
               isDark={isDark}
             />
+
+            {/* Sponsored Partner Bar moved below hero, search bar, and filter chips */}
+            <TopAdBanner />
 
             {/* Active Search Banner */}
             {searchQuery && (
@@ -543,18 +641,20 @@ export default function App() {
           </div>
         )}
 
-        {/* Responsive 60fps Masonry Grid with Bulletproof Infinite Scroll */}
+        {/* Responsive 60fps Masonry Grid with Strict Aspect Verification & Infinite Scroll */}
         <MasonryGrid
           wallpapers={filteredWallpapers}
           favorites={favorites}
           isLoadingMore={isLoadingMore}
           hasMore={hasMore && activeTab === 'wallpapers'}
+          strictOrientation={orientation === 'landscape' || orientation === 'portrait' ? orientation : 'all'}
           onSelect={(wp, mode = 'raw') => {
             setModalPreviewMode(mode);
             setSelectedWallpaper(wp);
           }}
           onToggleFavorite={toggleFavorite}
           onResetSearch={() => {
+            setActiveCollection(null);
             setSearchQuery('');
             setSelectedCategory('all');
             setSelectedColor('all');
@@ -564,16 +664,72 @@ export default function App() {
           onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
           onLoadMore={handleLoadMore}
           onImageDead={handleImageDead}
+          onOrientationMismatch={handleOrientationMismatch}
         />
+
+        {/* Thematic SEO Collection Pages Strip (/wallpapers/*) */}
+        <section
+          aria-label="Thematic wallpaper collections"
+          className="pt-4 pb-2 border-t border-[#c9b086]/60 dark:border-[#38281a]"
+        >
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="font-western-display text-sm sm:text-base font-bold text-[#24160b] dark:text-[#f5ead6]">
+              Explore Curated Collections
+            </h2>
+            {activeCollection && (
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setActiveCollection(null);
+                  setSelectedCategory('all');
+                  setSearchQuery('');
+                  try {
+                    window.history.pushState(null, '', '/');
+                  } catch {
+                    // Ignore history errors
+                  }
+                }}
+                className="text-xs font-semibold text-[#8f341b] dark:text-[#d49a3a] hover:underline"
+              >
+                ← All Wallpapers
+              </a>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {SEO_COLLECTIONS.map((col) => {
+              const isCurrent = activeCollection?.slug === col.slug;
+              return (
+                <a
+                  key={col.slug}
+                  href={col.path}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateToCollection(col);
+                  }}
+                  className={`western-btn-frame px-3.5 py-2 rounded-lg text-xs font-medium border-2 whitespace-nowrap transition-colors ${
+                    isCurrent
+                      ? 'bg-[#4a2c18] text-[#f8efe0] border-[#24160b] dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#f3d8a8] font-semibold'
+                      : 'bg-[#f8efe0]/90 hover:bg-[#eddcc0] text-[#3d2716] border-[#c2a472] hover:border-[#8f341b] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] dark:text-[#d8c3a5] dark:border-[#3c2b1c] dark:hover:border-[#d49a3a]'
+                  }`}
+                >
+                  {col.label}
+                </a>
+              );
+            })}
+          </div>
+        </section>
       </main>
 
       {/* Global Studio Footer */}
       <Footer
         onSelectCategory={(cat) => {
+          setActiveCollection(null);
           setSelectedCategory(cat);
           setActiveTab('wallpapers');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onSelectCollection={navigateToCollection}
         onOpenFavorites={() => {
           setActiveTab('favorites');
           window.scrollTo({ top: 0, behavior: 'smooth' });

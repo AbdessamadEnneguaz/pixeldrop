@@ -113,6 +113,7 @@ export interface Wallpaper {
 }
 
 export type DownloadResolution = 
+  | 'screen'    // Auto-detected exact user screen size (cover crop)
   | 'desktop'   // 16:9 (3840x2160)
   | 'mobile'    // Phone HD (<= 1920px safe JPEG)
   | 'tablet'    // 4:3 (2048x1536)

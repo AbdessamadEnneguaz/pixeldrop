@@ -1,8 +1,17 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import { fetchPinterestWallpapers } from './api/_pinterest';
+import { getCollectionByPath } from './src/data/collections';
+import {
+  stripNoiseKeywords,
+  isBlacklistedText,
+  matchesStrictOrientation,
+  getCurationQualityScore,
+  CURATED_DEFAULT_SCENES,
+} from './src/utils/qualityFilter';
 
 dotenv.config();
 
@@ -31,7 +40,7 @@ async function startServer() {
       const category = (req.query.category as string)?.trim() || '';
       const color = (req.query.color as string)?.trim() || '';
       const size = (req.query.size as string)?.trim() || '';
-      const orientationParam = (req.query.orientation as string)?.trim() || '';
+      const orientationParam = ((req.query.orientation as string)?.trim() || '').toLowerCase();
       const sourceParam = ((req.query.source as string)?.trim() || 'all').toLowerCase();
       const page = Math.max(1, parseInt((req.query.page as string) || '1', 10));
       const perPage = Math.min(
@@ -39,14 +48,38 @@ async function startServer() {
         Math.max(12, parseInt((req.query.per_page as string) || (req.query.perPage as string) || '36', 10))
       );
 
-      const cacheKey = `${rawQuery.toLowerCase()}|${category.toLowerCase()}|${orientationParam}|${color}|${size}|${sourceParam}|${page}|${perPage}`;
+      // Strip generic "4K"/"UHD"/"wallpaper"/"background" noise before querying upstream APIs
+      const cleanedUserQuery = stripNoiseKeywords(rawQuery);
+      const isDefaultBrowse = !cleanedUserQuery && (!category || category === 'all');
+      const effectiveScenicQuery =
+        cleanedUserQuery ||
+        (category && category !== 'all'
+          ? {
+              trending: 'dramatic alpine peak sunset ocean cliffs',
+              western: 'red rock desert canyon sunset horizon',
+              nature: 'scenic mountain lake forest sunrise',
+              amoled: 'obsidian black minimal dark night sky',
+              dark: 'dark moody forest night obsidian minimal',
+              space: 'milky way galaxy nebula stars night sky',
+              minimalist: 'minimalist architecture clean horizon shadows',
+              cars: 'porsche supercar dark studio mountain road',
+              anime: 'anime scenery sunset sky japan',
+              abstract: 'abstract 3d geometric dark gradient art',
+              fantasy: 'fantasy castle mountains concept art',
+              cyberpunk: 'cyberpunk neon city night rain tokyo',
+              city: 'city skyline twilight night architecture',
+              tech: 'dark futuristic architecture minimal light',
+            }[category.toLowerCase()] || category
+          : CURATED_DEFAULT_SCENES[(page - 1) % CURATED_DEFAULT_SCENES.length]);
+
+      const cacheKey = `${cleanedUserQuery.toLowerCase()}|${category.toLowerCase()}|${orientationParam}|${color}|${size}|${sourceParam}|${page}|${perPage}`;
       const cachedHit = wallpapersResponseCache.get(cacheKey);
       if (cachedHit && Date.now() < cachedHit.expiresAt) {
         res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
         return res.json(cachedHit.payload);
       }
 
-      const qLower = rawQuery.toLowerCase();
+      const qLower = cleanedUserQuery.toLowerCase();
       const cLower = category.toLowerCase();
       const text = `${qLower} ${cLower}`;
 
@@ -164,7 +197,7 @@ async function startServer() {
       // 1. Wallhaven fetcher
       const fetchWallhaven = async (q: string, p: number, count: number) => {
         try {
-          const wQuery = q || category || 'anime';
+          const wQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
           const whKey = process.env.WALLHAVEN_API_KEY?.trim() || '';
           const keyParam = whKey ? `apikey=${encodeURIComponent(whKey)}&` : '';
           const ratioParam =
@@ -173,10 +206,11 @@ async function startServer() {
               : orientationParam === 'landscape'
               ? '&ratios=landscape'
               : '';
-          const sortingMode = isSpecificSearch ? 'relevance' : 'random';
+          const sortingMode = isSpecificSearch ? 'relevance' : isDefaultBrowse ? 'toplist' : 'favorites';
+          const categoriesParam = isDefaultBrowse ? '&categories=110' : '';
           const url = `https://wallhaven.cc/api/v1/search?${keyParam}q=${encodeURIComponent(
             wQuery
-          )}&purity=100&sorting=${sortingMode}${ratioParam}&page=${p}`;
+          )}&purity=100&sorting=${sortingMode}${categoriesParam}${ratioParam}&page=${p}`;
           const resp = await fastFetch(url, {
             headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' },
           });
@@ -226,7 +260,7 @@ async function startServer() {
         try {
           const pbKey = process.env.PIXABAY_API_KEY?.trim();
           if (!pbKey) return [];
-          const pbQuery = q || category || 'wallpaper';
+          const pbQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
           const imgType = isIllus ? 'illustration' : 'all';
           const pbOrientation =
             orientationParam === 'portrait'
@@ -284,10 +318,7 @@ async function startServer() {
         try {
           const unsKey = (process.env.UNSPLASH_ACCESS_KEY || 'Vl7pE2WkmQT6APUmQOkcNTasiaCCpLd-ckpqhjZpxcI').trim();
           if (!unsKey) return [];
-          const uQuery =
-            q ||
-            (category && category !== 'all' ? category : '') ||
-            (orientationParam === 'portrait' || orientationParam === 'landscape' ? 'wallpaper' : '');
+          const uQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
           const unsplashOrient =
             orientationParam === 'portrait' || orientationParam === 'landscape'
               ? `&orientation=${orientationParam}`
@@ -346,10 +377,7 @@ async function startServer() {
         try {
           const pxKey = process.env.PEXELS_API_KEY?.trim();
           if (!pxKey) return [];
-          let pxQuery = q || (category && category !== 'all' ? category : '');
-          if (!pxQuery && (color || size || orientationParam)) {
-            pxQuery = 'wallpaper';
-          }
+          const pxQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
           let url = '';
           if (pxQuery) {
             const searchParams = new URLSearchParams();
@@ -413,8 +441,12 @@ async function startServer() {
       };
 
       const fetchPinterest = async (q: string, p: number, count: number, fastRssOnly = true) => {
+        // RSS pins are portrait 1080x1920; never mix them into strict PC landscape queries
+        if (orientationParam === 'landscape' && sourceParam !== 'pinterest') {
+          return [];
+        }
         const items = await fetchPinterestWallpapers({
-          query: q,
+          query: stripNoiseKeywords(q),
           category,
           orientation: orientationParam,
           page: p,
@@ -428,11 +460,11 @@ async function startServer() {
       const sourcesUsed: string[] = [];
 
       const hasAdvancedPexelsFilter = Boolean((color && color !== 'all') || (size && size !== 'all'));
-      const largeChunk = Math.max(14, Math.ceil(perPage / 2));
-      const pinChunk = Math.max(12, Math.ceil(perPage / 3));
+      const largeChunk = Math.max(20, Math.ceil(perPage * 0.65));
+      const pinChunk = orientationParam === 'landscape' ? 0 : Math.max(12, Math.ceil(perPage / 3));
 
       if (sourceParam === 'pinterest') {
-        const pin = await fetchPinterest(rawQuery, page, perPage, false);
+        const pin = await fetchPinterest(effectiveScenicQuery, page, perPage, false);
         if (pin.length > 0) sourcesUsed.push('Pinterest');
         wallpapers = pin;
       } else if (hasAdvancedPexelsFilter) {
@@ -509,7 +541,11 @@ async function startServer() {
         wallpapers = mergeResults([wh, pin, px, uns, pb]);
       }
 
-      // Deduplicate, strip internal helper flags, and filter out malformed records
+      // Deduplicate, strictly filter orientation & blacklisted off-topic terms, strip internal flags
+      const oriFilter =
+        orientationParam === 'landscape' || orientationParam === 'portrait' || orientationParam === 'square'
+          ? orientationParam
+          : 'all';
       const seenUrls = new Set<string>();
       wallpapers = wallpapers
         .filter((w: any) => {
@@ -523,6 +559,12 @@ async function startServer() {
           ) {
             return false;
           }
+          if (isBlacklistedText(`${w.title || ''} ${w.description || ''}`, rawQuery)) {
+            return false;
+          }
+          if (!matchesStrictOrientation(w.width, w.height, oriFilter)) {
+            return false;
+          }
           seenUrls.add(w.url);
           return true;
         })
@@ -533,6 +575,15 @@ async function startServer() {
           }
           return w;
         });
+
+      // On first-page browse feeds, rank scenic high-res photography to the top
+      if (!isSpecificSearch && page === 1 && wallpapers.length > 6) {
+        wallpapers = [...wallpapers].sort(
+          (a, b) =>
+            getCurationQualityScore(b.title || '', b.width || 0, b.height || 0) -
+            getCurationQualityScore(a.title || '', a.width || 0, a.height || 0)
+        );
+      }
 
       const legacyPhotos = wallpapers.map((w: any) => ({
         id: w.id,
@@ -549,7 +600,7 @@ async function startServer() {
       const payload = {
         page,
         per_page: perPage,
-        total_results: Math.max(wallpapers.length * 25, 250),
+        total_results: Math.max(wallpapers.length * 16, 480),
         source: sourcesUsed.length === 1 ? sourcesUsed[0] : sourcesUsed.length > 1 ? 'multi' : 'pixeldrop',
         sources_used: sourcesUsed.length > 0 ? sourcesUsed : ['pixeldrop'],
         wallpapers,
@@ -910,18 +961,49 @@ async function startServer() {
   // Serve public/ icons and manifest explicitly with accurate MIME types
   app.use(express.static(path.join(process.cwd(), 'public')));
 
+  // Helper to inject route-specific SEO meta tags for thematic /wallpapers/:slug pages
+  const injectCollectionSeo = (html: string, pathname: string): string => {
+    const col = getCollectionByPath(pathname);
+    if (!col) return html;
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const canonical = `https://pixeldrop-orcin.vercel.app${col.path}`;
+    return html
+      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(col.title)}</title>`)
+      .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${esc(col.description)}" />`)
+      .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${esc(col.title)}" />`)
+      .replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${esc(col.description)}" />`)
+      .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${esc(canonical)}" />`)
+      .replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, `<link rel="canonical" href="${esc(canonical)}" />`);
+  };
+
   // 2. Vite middleware setup (HMR disabled so proxy iframes never emit WebSocket errors)
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
+    app.get('/wallpapers/:slug', async (req, res, next) => {
+      try {
+        const templatePath = path.join(process.cwd(), 'index.html');
+        const rawHtml = fs.readFileSync(templatePath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        return res.status(200).setHeader('Content-Type', 'text/html').end(injectCollectionSeo(transformed, req.path));
+      } catch (e) {
+        next(e);
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      const indexHtml = path.join(distPath, 'index.html');
+      try {
+        const rawHtml = fs.readFileSync(indexHtml, 'utf-8');
+        return res.status(200).setHeader('Content-Type', 'text/html').end(injectCollectionSeo(rawHtml, req.path));
+      } catch {
+        return res.sendFile(indexHtml);
+      }
     });
   }
 

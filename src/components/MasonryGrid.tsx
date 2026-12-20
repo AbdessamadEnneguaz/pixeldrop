@@ -15,6 +15,8 @@ interface MasonryGridProps {
   onOpenPrivacyModal?: () => void;
   onLoadMore: () => void;
   onImageDead?: (id: string) => void;
+  strictOrientation?: 'landscape' | 'portrait' | 'all';
+  onOrientationMismatch?: (id: string) => void;
 }
 
 interface PlacementCache {
@@ -34,6 +36,8 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
   onResetSearch,
   onLoadMore,
   onImageDead,
+  strictOrientation = 'all',
+  onOrientationMismatch,
 }) => {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const loadingLockRef = useRef(false);
@@ -231,10 +235,12 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
                 key={wallpaper.id}
                 wallpaper={wallpaper}
                 priority={globalIndex < 8}
+                strictOrientation={strictOrientation}
                 isFavorite={favorites.includes(wallpaper.id)}
                 onSelect={onSelect}
                 onToggleFavorite={onToggleFavorite}
                 onImageDead={onImageDead}
+                onOrientationMismatch={onOrientationMismatch}
               />
             ))}
           </div>

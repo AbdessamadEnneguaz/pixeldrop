@@ -10,6 +10,10 @@ interface PixelDropHeroProps {
   selectedCategory: WallpaperCategory;
   onSelectCategory: (category: WallpaperCategory) => void;
   totalCount: number;
+  showingCount?: number;
+  headingOverride?: string;
+  descriptionOverride?: string;
+  badgeOverride?: string;
 }
 
 const GENRE_FILTERS: {
@@ -33,6 +37,10 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
   selectedCategory,
   onSelectCategory,
   totalCount,
+  showingCount,
+  headingOverride,
+  descriptionOverride,
+  badgeOverride,
 }) => {
   const [localInput, setLocalInput] = useState(searchQuery);
   const [heroImgError, setHeroImgError] = useState(false);
@@ -57,19 +65,26 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
         {/* Left Column: Frontier Typography + Interactive Search & Genre Strip */}
         <div className="lg:col-span-7 flex flex-col justify-between bg-[#f8efe0]/92 dark:bg-[#1d150e]/92 border border-[#c9b086] dark:border-[#38281a] rounded-2xl p-5 sm:p-7 shadow-sm">
           <div className="space-y-4">
-            <div className="flex items-center gap-2 text-xs font-western-mono text-[#8f341b] dark:text-[#d49a3a]">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-western-mono text-[#8f341b] dark:text-[#d49a3a]">
               <CompassRoseIcon className="w-4 h-4 shrink-0" />
-              <span>4K &amp; Ultra HD Wallpaper Archive</span>
+              <span>{badgeOverride || 'Ultra HD Wallpaper Archive'}</span>
               <span aria-hidden="true">·</span>
-              <span>{totalCount > 0 ? `${totalCount.toLocaleString()}+ Screens` : 'Desktop & Mobile'}</span>
+              <span>
+                {showingCount !== undefined && showingCount > 0 && totalCount > showingCount
+                  ? `Showing ${showingCount.toLocaleString()} of ${totalCount.toLocaleString()}+`
+                  : totalCount > 0
+                  ? `${totalCount.toLocaleString()}+ Curated`
+                  : 'Desktop & Mobile'}
+              </span>
             </div>
 
             <h1 className="font-western-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold tracking-tight text-[#24160b] dark:text-[#f5ead6] leading-[1.15] [text-wrap:balance]">
-              Frontier Horizons &amp; 4K Wallpapers for Every Screen
+              {headingOverride || 'Frontier Horizons & Ultra HD Wallpapers for Every Screen'}
             </h1>
 
             <p className="text-sm sm:text-[15px] text-[#5e432c] dark:text-[#b59d7d] max-w-xl leading-relaxed">
-              Browse desert canyons, wild frontier photography, minimalist landscapes, and crisp 3840×2160 wallpapers formatted for desktop and phone.
+              {descriptionOverride ||
+                'Browse desert canyons, wild frontier photography, minimalist landscapes, and crisp wallpapers auto-fitted to your exact screen resolution.'}
             </p>
           </div>
 
@@ -82,7 +97,7 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
                 <input
                   id="hero-search-input"
                   type="text"
-                  placeholder="Search 4K wallpapers (e.g. batman, bmw, sunset, dark)..."
+                  placeholder="Search wallpapers (e.g. desert sunset, porsche, dark mountains, anime)..."
                   value={localInput}
                   onChange={(e) => {
                     const nextVal = e.target.value;
@@ -165,19 +180,19 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
             </div>
           )}
 
-          {/* Measured Bottom Scrim */}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1a0f08]/85 via-[#1a0f08]/20 to-transparent pointer-events-none" />
+          {/* Strong Multi-Stop Dark Scrim so title never clashes with underlying map lettering */}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0603]/96 via-[#120904]/80 via-42% to-transparent pointer-events-none" />
 
           <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 flex items-end justify-between gap-3 text-[#f8efe0]">
-            <div>
-              <span className="text-xs font-western-mono text-[#e5be75] block">
+            <div className="bg-[#0e0804]/65 backdrop-blur-[3px] rounded-xl px-3.5 py-2 border border-[#f8efe0]/15 shadow-lg">
+              <span className="text-[11px] font-western-mono text-[#f0cb82] block tracking-wide">
                 Featured Dispatch
               </span>
-              <span className="font-western-display text-lg font-bold leading-snug block">
+              <span className="font-western-display text-lg font-bold leading-snug block text-[#fffaf0] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
                 Wild West &amp; Desert Horizons
               </span>
             </div>
-            <span className="px-3 py-1.5 rounded-lg bg-[#f8efe0]/15 backdrop-blur-sm border border-[#f8efe0]/30 text-xs font-semibold whitespace-nowrap shrink-0 group-hover:bg-[#8f341b] group-hover:border-[#8f341b] transition-colors">
+            <span className="px-3.5 py-2 rounded-lg bg-[#8f341b]/95 group-hover:bg-[#a63d20] border border-[#f3d8a8]/45 text-xs font-semibold whitespace-nowrap shrink-0 text-[#fffaf0] shadow-lg transition-colors">
               Explore Collection
             </span>
           </div>

@@ -304,10 +304,100 @@ function pickPinterestBoards(query: string, category: string, page: number): Pin
 }
 
 const STOP_SEARCH_WORDS = new Set([
-  'wallpaper', 'wallpapers', '4k', 'hd', 'uhd', 'background', 'backgrounds',
+  'wallpaper', 'wallpapers', '4k', '8k', '5k', 'hd', 'uhd', 'background', 'backgrounds',
   'desktop', 'phone', 'mobile', 'tablet', 'aesthetic', 'popular', 'trending',
   'stunning', 'free', 'photo', 'photos', 'image', 'images', 'picture', 'pictures',
 ]);
+
+const NOISE_QUERY_PATTERN =
+  /\b(4k|8k|5k|uhd|ultra\s*hd|full\s*hd|hd|1080p|1440p|2160p|3840x2160|2560x1440|1920x1080|wallpapers?|backgrounds?|screensavers?|free\s*download)\b/gi;
+
+const CURATED_DEFAULT_SCENES = [
+  'mountain lake alpine sunrise landscape',
+  'desert red rock canyon golden sunset',
+  'misty pine forest dark moody atmosphere',
+  'milky way night sky dramatic landscape',
+  'minimalist brutalist architecture shadows light',
+  'dramatic ocean cliffs waves twilight',
+];
+
+const CATEGORY_SCENIC_DEFAULTS: Record<string, string> = {
+  trending: 'dramatic alpine peak sunset ocean cliffs',
+  western: 'red rock desert canyon sunset horizon',
+  nature: 'scenic mountain lake forest sunrise',
+  amoled: 'obsidian black minimal dark night sky',
+  dark: 'dark moody forest night obsidian minimal',
+  space: 'milky way galaxy nebula stars night sky',
+  minimalist: 'minimalist architecture clean horizon shadows',
+  cars: 'porsche supercar dark studio mountain road',
+  anime: 'anime scenery sunset sky japan',
+  abstract: 'abstract 3d geometric dark gradient art',
+  fantasy: 'fantasy castle mountains concept art',
+  cyberpunk: 'cyberpunk neon city night rain tokyo',
+  city: 'city skyline twilight night architecture',
+  tech: 'dark futuristic architecture minimal light',
+};
+
+const BLACKLIST_KEYWORDS = [
+  'food', 'dumpling', 'dumplings', 'gyoza', 'dim sum', 'noodle', 'noodles', 'ramen',
+  'meal', 'recipe', 'cooking', 'kitchen', 'dish', 'plate', 'restaurant', 'salad',
+  'pizza', 'burger', 'sushi', 'pasta', 'sandwich', 'soup', 'steak', 'taco', 'tacos',
+  'breakfast', 'dinner', 'lunch', 'dessert', 'cake', 'pastry', 'bread', 'bakery',
+  'cupcake', 'cookie', 'cookies', 'snack', 'grocery', 'vegetable', 'vegetables',
+  'television', 'smart tv', 'tv screen', 'led tv', 'oled tv', 'qled', 'flat screen',
+  'remote control', 'living room tv', 'monitor display', 'laptop screen', 'device mockup',
+  '3840', '2160', '3840x2160', '1920x1080', '2560x1440', '1080p', '4k uhd', '8k uhd',
+  'infographic', 'chart', 'diagram', 'graph', 'presentation', 'flyer', 'brochure',
+  'coupon', 'discount', 'advertisement', 'billboard', 'quote', 'slogan', 'meme',
+  'screenshot', 'wireframe', 'template', 'resume', 'invoice', 'receipt', 'document',
+  'logo', 'badge', 'sticker', 'clipart', 'dog', 'dogs', 'puppy', 'puppies', 'cat',
+  'cats', 'kitten', 'kittens', 'hamster', 'selfie', 'headshot', 'passport photo',
+];
+
+function stripNoiseKeywords(raw: string): string {
+  return (raw || '').replace(NOISE_QUERY_PATTERN, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function isBlacklistedText(itemText: string, userQuery = ''): boolean {
+  const hay = (itemText || '').toLowerCase();
+  if (!hay) return false;
+  const userLower = (userQuery || '').toLowerCase();
+  for (const kw of BLACKLIST_KEYWORDS) {
+    if (userLower && userLower.includes(kw)) continue;
+    if (kw.includes(' ') || /\d/.test(kw)) {
+      if (hay.includes(kw)) return true;
+    } else {
+      const regex = new RegExp(`\\b${kw}\\b`, 'i');
+      if (regex.test(hay)) return true;
+    }
+  }
+  return false;
+}
+
+function matchesStrictOrientation(width: number, height: number, orientation: string): boolean {
+  const o = (orientation || 'all').toLowerCase();
+  if (!o || o === 'all') return true;
+  if (!width || !height || width <= 0 || height <= 0) return false;
+  if (o === 'landscape') return width > height && width / height >= 1.2;
+  if (o === 'portrait') return height > width && height / width >= 1.15;
+  if (o === 'square') {
+    const r = width / height;
+    return r >= 0.85 && r <= 1.18;
+  }
+  return true;
+}
+
+function getCurationQualityScore(itemText: string, width: number, height: number): number {
+  const hay = (itemText || '').toLowerCase();
+  let score = 0;
+  if (width >= 3840 || height >= 2160) score += 12;
+  else if (width >= 2560 || height >= 1440) score += 8;
+  else if (width >= 1920 || height >= 1080) score += 4;
+  for (const term of ['mountain', 'canyon', 'desert', 'alpine', 'aurora', 'nebula', 'galaxy', 'milky way', 'sunset', 'sunrise', 'forest', 'mist', 'ocean', 'cliff', 'minimal', 'architecture', 'cyberpunk', 'neon', 'tokyo', 'supercar', 'porsche', 'anime', 'fantasy', 'dark', 'obsidian']) {
+    if (hay.includes(term)) score += 3;
+  }
+  return score;
+}
 
 function extractMeaningfulTokens(query: string): string[] {
   return query
@@ -537,7 +627,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     const category = (typeof req.query?.category === 'string' ? req.query.category : '')?.trim() || '';
     const color = (typeof req.query?.color === 'string' ? req.query.color : '')?.trim() || '';
     const size = (typeof req.query?.size === 'string' ? req.query.size : '')?.trim() || '';
-    const orientationParam = (typeof req.query?.orientation === 'string' ? req.query.orientation : '')?.trim() || '';
+    const orientationParam = ((typeof req.query?.orientation === 'string' ? req.query.orientation : '')?.trim() || '').toLowerCase();
     const sourceParam = (typeof req.query?.source === 'string' ? req.query.source : 'all')?.trim().toLowerCase() || 'all';
     const page = Math.max(1, parseInt((typeof req.query?.page === 'string' ? req.query.page : '1'), 10) || 1);
     const perPage = Math.min(
@@ -555,14 +645,22 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       )
     );
 
-    const cacheKey = `${rawQuery.toLowerCase()}|${category.toLowerCase()}|${orientationParam}|${color}|${size}|${sourceParam}|${page}|${perPage}`;
+    const cleanedUserQuery = stripNoiseKeywords(rawQuery);
+    const isDefaultBrowse = !cleanedUserQuery && (!category || category === 'all');
+    const effectiveScenicQuery =
+      cleanedUserQuery ||
+      (category && category !== 'all'
+        ? CATEGORY_SCENIC_DEFAULTS[category.toLowerCase()] || category
+        : CURATED_DEFAULT_SCENES[(page - 1) % CURATED_DEFAULT_SCENES.length]);
+
+    const cacheKey = `${cleanedUserQuery.toLowerCase()}|${category.toLowerCase()}|${orientationParam}|${color}|${size}|${sourceParam}|${page}|${perPage}`;
     const cachedHit = wallpapersResponseCache.get(cacheKey);
     if (cachedHit && Date.now() < cachedHit.expiresAt) {
       res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
       return res.status(200).json(cachedHit.payload);
     }
 
-    const searchTokens = extractMeaningfulTokens(rawQuery);
+    const searchTokens = extractMeaningfulTokens(cleanedUserQuery);
     const isSpecificSearch = searchTokens.length > 0;
 
     const rankSearchResults = (arrays: any[][]): UnifiedWallpaperResponseItem[] => {
@@ -618,7 +716,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
     const fetchWallhaven = async (count: number) => {
       try {
-        const wQuery = rawQuery || category || 'anime';
+        const wQuery = effectiveScenicQuery;
         const whKey = process.env.WALLHAVEN_API_KEY?.trim() || '';
         const keyParam = whKey ? `apikey=${encodeURIComponent(whKey)}&` : '';
         const ratioParam =
@@ -627,10 +725,11 @@ export default async function handler(req: VercelReq, res: VercelRes) {
             : orientationParam === 'landscape'
             ? '&ratios=landscape'
             : '';
-        const sortingMode = isSpecificSearch ? 'relevance' : 'random';
+        const sortingMode = isSpecificSearch ? 'relevance' : isDefaultBrowse ? 'toplist' : 'favorites';
+        const categoriesParam = isDefaultBrowse ? '&categories=110' : '';
         const url = `https://wallhaven.cc/api/v1/search?${keyParam}q=${encodeURIComponent(
           wQuery
-        )}&purity=100&sorting=${sortingMode}${ratioParam}&page=${page}`;
+        )}&purity=100&sorting=${sortingMode}${categoriesParam}${ratioParam}&page=${page}`;
         const resp = await fetchWithTimeout(
           url,
           {
@@ -684,7 +783,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       try {
         const pbKey = process.env.PIXABAY_API_KEY?.trim();
         if (!pbKey) return [];
-        const pbQuery = rawQuery || category || 'wallpaper';
+        const pbQuery = effectiveScenicQuery;
         const imgType = isIllus ? 'illustration' : 'all';
         const pbOrientation =
           orientationParam === 'portrait'
@@ -744,10 +843,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       try {
         const unsKey = (process.env.UNSPLASH_ACCESS_KEY || 'Vl7pE2WkmQT6APUmQOkcNTasiaCCpLd-ckpqhjZpxcI').trim();
         if (!unsKey) return [];
-        const uQuery =
-          rawQuery ||
-          (category && category !== 'all' ? category : '') ||
-          (orientationParam === 'portrait' || orientationParam === 'landscape' ? 'wallpaper' : '');
+        const uQuery = effectiveScenicQuery;
         const unsplashOrient =
           orientationParam === 'portrait' || orientationParam === 'landscape'
             ? `&orientation=${orientationParam}`
@@ -809,10 +905,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       try {
         const pxKey = process.env.PEXELS_API_KEY?.trim();
         if (!pxKey) return [];
-        let pxQuery = rawQuery || (category && category !== 'all' ? category : '');
-        if (!pxQuery && (color || size || (orientationParam && orientationParam !== 'all'))) {
-          pxQuery = 'wallpaper';
-        }
+        const pxQuery = effectiveScenicQuery;
         let url = '';
         if (pxQuery) {
           const searchParams = new URLSearchParams();
@@ -873,15 +966,19 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     };
 
     const fetchPinterest = async (count: number) => {
-      const items = await fetchPinterestRssWallpapers(rawQuery, category, page, count, isSpecificSearch);
+      // RSS pins are portrait 1080x1920; never mix them into strict PC landscape queries
+      if (orientationParam === 'landscape' && sourceParam !== 'pinterest') {
+        return [];
+      }
+      const items = await fetchPinterestRssWallpapers(cleanedUserQuery, category, page, count, isSpecificSearch);
       return isSpecificSearch ? items.map((it) => ({ ...it, _strictMatch: true })) : items;
     };
 
     let collected: UnifiedWallpaperResponseItem[] = [];
     const sourcesUsed: string[] = [];
     const hasAdvancedPexelsFilter = Boolean((color && color !== 'all') || (size && size !== 'all'));
-    const largeChunk = Math.max(14, Math.ceil(perPage / 2));
-    const pinChunk = Math.max(12, Math.ceil(perPage / 3));
+    const largeChunk = Math.max(20, Math.ceil(perPage * 0.65));
+    const pinChunk = orientationParam === 'landscape' ? 0 : Math.max(12, Math.ceil(perPage / 3));
 
     if (sourceParam === 'pinterest') {
       const pin = await fetchPinterest(perPage);
@@ -965,6 +1062,8 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     collected = collected
       .filter((w) => {
         if (!w?.url || !w.url.startsWith('http') || seenUrls.has(w.url)) return false;
+        if (isBlacklistedText(w.title || '', rawQuery)) return false;
+        if (!matchesStrictOrientation(w.width, w.height, orientationParam)) return false;
         seenUrls.add(w.url);
         return true;
       })
@@ -975,6 +1074,14 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         }
         return w;
       });
+
+    if (!isSpecificSearch && page === 1 && collected.length > 6) {
+      collected = [...collected].sort(
+        (a, b) =>
+          getCurationQualityScore(b.title || '', b.width || 0, b.height || 0) -
+          getCurationQualityScore(a.title || '', a.width || 0, a.height || 0)
+      );
+    }
 
     const legacyPhotos = collected.map((w) => ({
       id: w.id,
@@ -991,7 +1098,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     const payload = {
       page,
       per_page: perPage,
-      total_results: Math.max(collected.length * 25, 250),
+      total_results: Math.max(collected.length * 16, 480),
       source: sourcesUsed.length === 1 ? sourcesUsed[0] : sourcesUsed.length > 1 ? 'multi' : 'fallback',
       sources_used: sourcesUsed,
       wallpapers: collected,

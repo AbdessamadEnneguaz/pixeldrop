@@ -27,9 +27,11 @@ import {
 import { Wallpaper, DownloadResolution } from '../types';
 import { CowboyHatIcon, CompassRoseIcon } from './WesternMotifs';
 import {
+  buildPinterestShareUrl,
   convertBlobToPhoneSafeJpeg,
   downloadWallpaperDirectly,
   getDefaultDownloadResolution,
+  getDetectedScreenSize,
   getOriginalHighResUrl,
   getPhoneSafeFallbackUrl,
   isMobileDevice,
@@ -142,7 +144,10 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     | null
   >(null);
 
+  const detectedScreen = getDetectedScreenSize();
+
   const resolutionLabelMap: Record<DownloadResolution, string> = {
+    screen: `Exact Size (${detectedScreen.label})`,
     mobile: 'Mobile HD',
     fhd: 'Full HD 1080p',
     qhd: 'QHD 2K',
@@ -368,6 +373,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   if (!wallpaper) return null;
 
   const executeDownload = async (resolution: DownloadResolution) => {
+    if (downloadingRes !== null) return;
     setDownloadingRes(resolution);
     setShowResDropdown(false);
     setDownloadStatus(
@@ -551,31 +557,16 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
         }
       }
 
-      // 3. Direct Native Download of verified <= 1920px JPEG file
+      // 3. Direct Native Download of verified <= 1920px JPEG file (single trigger only)
       setPhoneActionFeedback('Saving phone-ready HD JPEG to Gallery...');
       const blobUrl = URL.createObjectURL(phoneFile);
-      const triggerSave = () => {
-        const link = document.createElement('a');
-        link.href = blobUrl;
-        link.download = filename;
-        link.style.display = 'none';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      };
-      triggerSave();
-
-      if (typeof document !== 'undefined' && document.hidden) {
-        const onReturn = () => {
-          if (!document.hidden) {
-            triggerSave();
-            document.removeEventListener('visibilitychange', onReturn);
-          }
-        };
-        document.addEventListener('visibilitychange', onReturn);
-        setTimeout(() => document.removeEventListener('visibilitychange', onReturn), 45000);
-      }
-
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
 
       setPhoneActionFeedback('Saved to Gallery! Open & tap "Set as Wallpaper"');
@@ -772,6 +763,12 @@ exit
                   </div>
                   {(
                     [
+                      {
+                        id: 'screen',
+                        name: `Exact Size for My Screen`,
+                        sub: `${detectedScreen.label} · ${detectedScreen.deviceLabel} Auto-Fit`,
+                        badge: 'Best Fit',
+                      },
                       { id: 'mobile', name: 'Mobile HD', sub: '≤ 1920px Phone-Safe JPEG', badge: 'Phone' },
                       { id: 'fhd', name: 'Full HD 1080p', sub: '1920px Max · Low Memory', badge: '1080p' },
                       { id: 'qhd', name: 'QHD 2K', sub: '2560px Max · High Detail', badge: '2K' },
@@ -827,6 +824,18 @@ exit
             >
               <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
             </button>
+
+            {/* Direct Pinterest Pin Share Button */}
+            <a
+              href={buildPinterestShareUrl(wallpaper)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="western-btn-frame px-2.5 py-2 rounded-lg cursor-pointer border-2 bg-[#b31b24] hover:bg-[#cc212b] text-white border-[#86131a] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+              title="Pin directly to Pinterest"
+              aria-label="Pin wallpaper on Pinterest"
+            >
+              <span>Pin</span>
+            </a>
 
             {/* Share Button */}
             <div className="relative">
