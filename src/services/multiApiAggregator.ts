@@ -13,6 +13,7 @@ import {
 } from './pexels';
 import {
   stripNoiseKeywords,
+  normalizeSearchQuery,
   isBlacklistedText,
   matchesStrictOrientation,
   sanitizeWallpaperTitle,
@@ -231,11 +232,13 @@ export async function fetchFromPexels(
   color?: string,
   size?: string,
   orientation?: string,
-  _sourceFilter: WallpaperSourceFilter = 'all'
+  _sourceFilter: WallpaperSourceFilter = 'all',
+  signal?: AbortSignal
 ): Promise<Wallpaper[]> {
   const rawInput = searchQuery.trim();
-  const strippedInput = stripNoiseKeywords(rawInput);
-  const query = strippedInput || CATEGORY_SEARCH_QUERIES[category] || 'mountain lake landscape sunset';
+  const normalizedInput = normalizeSearchQuery(rawInput);
+  const isSpecificQuery = normalizedInput.length > 0;
+  const query = normalizedInput || CATEGORY_SEARCH_QUERIES[category] || 'mountain lake landscape sunset';
   const searchParams = new URLSearchParams({
     page: String(page),
     per_page: String(perPage),
@@ -260,62 +263,71 @@ export async function fetchFromPexels(
   }
 
   try {
-    const res = await fetch(targetUrl);
+    const res = await fetch(targetUrl, { signal });
 
     if (res.ok) {
       const data: any = await res.json();
 
-      if (data.wallpapers && data.wallpapers.length > 0) {
-        const oriFilter =
-          orientation === 'landscape' || orientation === 'portrait' || orientation === 'square'
-            ? orientation
-            : 'all';
-        const mapped: Wallpaper[] = data.wallpapers
-          .map((w: any) => {
-            const width = Number(w.width) || 1920;
-            const height = Number(w.height) || 1080;
-            const derivedOri: 'landscape' | 'portrait' | 'square' =
-              width > height ? 'landscape' : width < height ? 'portrait' : 'square';
-            const rawTitle = w.title || 'Scenic Artwork';
-            const cleanTitle = sanitizeWallpaperTitle(rawTitle, width, height);
-            const resolvedCategory = inferCategoryFromText(
-              `${cleanTitle} ${w.category || ''}`,
-              category !== 'all' ? category : w.category
-            ) as WallpaperCategory;
-            return {
-              id: w.id,
-              url: w.fullUrl || w.url,
-              thumbnail: w.thumbUrl || w.thumbnail,
-              fullUrl: w.fullUrl || w.url,
-              thumbUrl: w.thumbUrl || w.thumbnail,
-              imageUrl: w.thumbUrl || w.thumbnail,
-              title: cleanTitle,
-              authorName: w.authorName || 'PixelDrop Studio',
-              authorProfile: '',
-              authorLink: '',
-              category: resolvedCategory,
-              width,
-              height,
-              tags: [resolvedCategory, 'pixeldrop'].filter(
-                (t, idx, arr) => t && arr.indexOf(t) === idx
-              ),
-              description: `${cleanTitle} curated by PixelDrop`,
-              source: w.source || 'pexels',
-              views: 1200 + Math.floor(Math.random() * 800),
-              downloads: 450 + Math.floor(Math.random() * 300),
-              likes: 89 + Math.floor(Math.random() * 150),
-              orientation: derivedOri,
-              color: w.color || w.avg_color || color || '#18181b',
-              rawSrc: w.src,
-            };
-          })
-          .filter((wp: Wallpaper) => {
-            if (isBlacklistedText(`${wp.title} ${wp.description}`, rawInput)) return false;
-            if (!matchesStrictOrientation(wp.width, wp.height, oriFilter)) return false;
-            return true;
-          });
-        aggregatorCache.set(targetUrl, { data: mapped, expiresAt: Date.now() + AGGREGATOR_CACHE_TTL_MS });
-        return mapped;
+      if (Array.isArray(data.wallpapers)) {
+        if (data.wallpapers.length > 0) {
+          const oriFilter =
+            orientation === 'landscape' || orientation === 'portrait' || orientation === 'square'
+              ? orientation
+              : 'all';
+          const mapped: Wallpaper[] = data.wallpapers
+            .map((w: any) => {
+              const width = Number(w.width) || 1920;
+              const height = Number(w.height) || 1080;
+              const derivedOri: 'landscape' | 'portrait' | 'square' =
+                width > height ? 'landscape' : width < height ? 'portrait' : 'square';
+              const rawTitle = w.title || 'Scenic Artwork';
+              const cleanTitle = sanitizeWallpaperTitle(rawTitle, width, height);
+              const resolvedCategory = inferCategoryFromText(
+                `${cleanTitle} ${w.category || ''}`,
+                category !== 'all' ? category : w.category
+              ) as WallpaperCategory;
+              return {
+                id: w.id,
+                url: w.fullUrl || w.url,
+                thumbnail: w.thumbUrl || w.thumbnail,
+                fullUrl: w.fullUrl || w.url,
+                thumbUrl: w.thumbUrl || w.thumbnail,
+                imageUrl: w.thumbUrl || w.thumbnail,
+                title: cleanTitle,
+                authorName: w.authorName || 'PixelDrop Studio',
+                authorProfile: '',
+                authorLink: '',
+                category: resolvedCategory,
+                width,
+                height,
+                tags: [resolvedCategory, 'pixeldrop'].filter(
+                  (t, idx, arr) => t && arr.indexOf(t) === idx
+                ),
+                description: `${cleanTitle} curated by PixelDrop`,
+                source: w.source || 'pexels',
+                views: 1200 + Math.floor(Math.random() * 800),
+                downloads: 450 + Math.floor(Math.random() * 300),
+                likes: 89 + Math.floor(Math.random() * 150),
+                orientation: derivedOri,
+                color: w.color || w.avg_color || color || '#18181b',
+                rawSrc: w.src,
+              };
+            })
+            .filter((wp: Wallpaper) => {
+              if (isBlacklistedText(`${wp.title} ${wp.description}`, `${rawInput} ${normalizedInput}`)) return false;
+              if (!matchesStrictOrientation(wp.width, wp.height, oriFilter)) return false;
+              return true;
+            });
+          if (mapped.length > 0) {
+            aggregatorCache.set(targetUrl, { data: mapped, expiresAt: Date.now() + AGGREGATOR_CACHE_TTL_MS });
+          }
+          return mapped;
+        }
+
+        // For an explicit user search, respect an honest 0-result response instead of showing unrelated photos
+        if (isSpecificQuery) {
+          return [];
+        }
       }
 
       // 2. Fallback to photos array
@@ -323,6 +335,7 @@ export async function fetchFromPexels(
         return data.photos.map((p: any) => normalizePexels(p, category));
       } else {
         console.warn(`⚠️ [Multi-Proxy Search] API returned 0 items for query "${query}".`);
+        if (isSpecificQuery) return [];
       }
     } else {
       console.error(
@@ -335,8 +348,16 @@ export async function fetchFromPexels(
         // Ignore body read failure
       }
     }
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.name === 'AbortError' || signal?.aborted) {
+      throw err;
+    }
     console.error(`💥 [Multi-Proxy Search] Catch caught network/fetch exception:`, err);
+  }
+
+  // Never show unrelated desert/mountain catalog photos when user searched a specific topic
+  if (isSpecificQuery) {
+    return [];
   }
 
   console.warn(`🔄 [Pexels Search] Falling back to curated catalog for query "${query}"`);
@@ -422,9 +443,11 @@ export async function fetchAggregatedWallpapers(
   color?: string,
   size?: string,
   orientation?: string,
-  sourceFilter: WallpaperSourceFilter = 'all'
+  sourceFilter: WallpaperSourceFilter = 'all',
+  signal?: AbortSignal
 ): Promise<AggregatedWallpapersResult> {
   const cleanSearch = searchQuery.trim();
+  const isSpecificQuery = Boolean(stripNoiseKeywords(cleanSearch));
 
   try {
     const serverWallpapers = await fetchFromPexels(
@@ -435,7 +458,8 @@ export async function fetchAggregatedWallpapers(
       color,
       size,
       orientation,
-      sourceFilter
+      sourceFilter,
+      signal
     );
 
     if (serverWallpapers && serverWallpapers.length > 0) {
@@ -447,19 +471,40 @@ export async function fetchAggregatedWallpapers(
 
       return {
         wallpapers: serverWallpapers,
-        total: Math.max(serverWallpapers.length * 16, 480),
-        hasMore: serverWallpapers.length >= 4 && page < 25,
+        total: Math.max(serverWallpapers.length * 16, serverWallpapers.length),
+        hasMore: serverWallpapers.length >= 6 && page < 25,
         sources: {
           pexelsCount: pexelsCount + unsplashCount + wallhavenCount + pinterestCount,
           pixabayCount,
         },
       };
     }
-  } catch (err) {
+
+    if (isSpecificQuery) {
+      return {
+        wallpapers: [],
+        total: 0,
+        hasMore: false,
+        sources: { pexelsCount: 0, pixabayCount: 0 },
+      };
+    }
+  } catch (err: any) {
+    if (err?.name === 'AbortError' || signal?.aborted) {
+      throw err;
+    }
     console.error(`💥 [Aggregator] Server proxy fetch error:`, err);
   }
 
-  // Curated high-resolution fallback dataset if network/offline
+  if (isSpecificQuery) {
+    return {
+      wallpapers: [],
+      total: 0,
+      hasMore: false,
+      sources: { pexelsCount: 0, pixabayCount: 0 },
+    };
+  }
+
+  // Curated high-resolution fallback dataset if network/offline during default browse
   const oriFilter =
     orientation === 'landscape' || orientation === 'portrait' || orientation === 'square'
       ? orientation

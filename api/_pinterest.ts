@@ -655,9 +655,9 @@ async function fetchViaPublicBoardsRss(
               ? rawTitle.slice(0, 90)
               : strippedDesc.length > 4
               ? strippedDesc.slice(0, 90)
-              : `${board.label} 4K Wallpaper`;
+              : `${board.label} Wallpaper`;
 
-          // Score relevance to user search tokens so matching pins appear first
+          // Score relevance to user search tokens using word-boundary checks (so "car" never matches "care"/"card"/"cartoon")
           let matchScore = 0;
           if (tokens.length > 0) {
             const pinOwnText = `${cleanTitle} ${strippedDesc}`.toLowerCase();
@@ -665,8 +665,23 @@ async function fetchViaPublicBoardsRss(
               ? pinOwnText
               : `${pinOwnText} ${board.label} ${board.keywords.join(' ')}`.toLowerCase();
             for (const tk of tokens) {
-              if (cleanTitle.toLowerCase().includes(tk)) matchScore += 5;
-              else if (searchable.includes(tk)) matchScore += 2;
+              const esc = tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const stem = tk.length > 3 && tk.endsWith('s') ? tk.slice(0, -1) : tk;
+              const escStem = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const carAlias =
+                (tk === 'car' || tk === 'cars') &&
+                /\b(supercars?|hypercars?|sportscars?|automotive|porsche|ferrari|lamborghini|lambo|bmw|mercedes|audi|mclaren|bugatti|gtr|nissan|supra|mustang|camaro|dodge|corvette|gt3|vehicle|coupe|sedan)\b/i;
+              const titleHit =
+                new RegExp(`\\b${esc}s?\\b`, 'i').test(cleanTitle) ||
+                (stem.length >= 3 && new RegExp(`\\b${escStem}s?\\b`, 'i').test(cleanTitle)) ||
+                (carAlias ? carAlias.test(cleanTitle) : false);
+              const textHit =
+                new RegExp(`\\b${esc}s?\\b`, 'i').test(searchable) ||
+                (stem.length >= 3 && new RegExp(`\\b${escStem}s?\\b`, 'i').test(searchable)) ||
+                (carAlias ? carAlias.test(searchable) : false) ||
+                (tk.length >= 5 && searchable.includes(tk));
+              if (titleHit) matchScore += 5;
+              else if (textHit) matchScore += 2;
             }
             if (strictQueryMatch && matchScore === 0) {
               continue;
@@ -999,16 +1014,41 @@ export async function fetchPinterestWallpapers(
       collected = await fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.7));
     }
   } else if (isSpecificSearch) {
-    // User typed a specific search query: run BaseSearchResource + strictly-matched RSS only (never return unrelated RSS pins!)
+    // User typed a specific search query: run BaseSearchResource + strictly-matched RSS only (never return unrelated pins!)
     const [rssMatched, searchItems] = await Promise.all([
       fetchViaPublicBoardsRss(targetBoards, category, rawQuery, page, 2600, true),
       fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.85)),
     ]);
-    const maxLen = Math.max(searchItems.length, rssMatched.length);
+    const searchTokens = rawQuery
+      .toLowerCase()
+      .split(/\s+/)
+      .map((t) => t.replace(/[^\p{L}\p{N}-]/gu, ''))
+      .filter((t) => t.length >= 2 && !['wallpaper', 'wallpapers', '4k', 'hd', 'uhd', 'background', 'backgrounds', 'phone', 'desktop', 'aesthetic'].includes(t));
+    const filteredSearch =
+      searchTokens.length === 0
+        ? searchItems
+        : searchItems.filter((item) => {
+            const hay = `${item.title || ''} ${item.authorName || ''}`.toLowerCase();
+            return searchTokens.some((tk) => {
+              const esc = tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const stem = tk.length > 3 && tk.endsWith('s') ? tk.slice(0, -1) : tk;
+              const escStem = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              if (new RegExp(`\\b${esc}s?\\b`, 'i').test(hay)) return true;
+              if (stem.length >= 3 && new RegExp(`\\b${escStem}s?\\b`, 'i').test(hay)) return true;
+              if (
+                (tk === 'car' || tk === 'cars') &&
+                /\b(supercars?|hypercars?|sportscars?|automotive|porsche|ferrari|lamborghini|lambo|bmw|mercedes|audi|mclaren|bugatti|gtr|nissan|supra|mustang|camaro|dodge|corvette|gt3|vehicle|coupe|sedan)\b/i.test(hay)
+              ) {
+                return true;
+              }
+              return tk.length >= 5 && hay.includes(tk);
+            });
+          });
+    const maxLen = Math.max(filteredSearch.length, rssMatched.length);
     for (let i = 0; i < maxLen; i++) {
-      if (i < searchItems.length && !seen.has(searchItems[i].fullUrl)) {
-        seen.add(searchItems[i].fullUrl);
-        collected.push(searchItems[i]);
+      if (i < filteredSearch.length && !seen.has(filteredSearch[i].fullUrl)) {
+        seen.add(filteredSearch[i].fullUrl);
+        collected.push(filteredSearch[i]);
       }
       if (i < rssMatched.length && !seen.has(rssMatched[i].fullUrl)) {
         seen.add(rssMatched[i].fullUrl);

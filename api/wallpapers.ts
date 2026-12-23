@@ -357,8 +357,59 @@ const BLACKLIST_KEYWORDS = [
   'video game logo', 'title screen', 'box art', 'cover art', 'brand logo',
 ];
 
+const MULTILINGUAL_ALIASES: Record<string, string> = {
+  voiture: 'car', voitures: 'cars', auto: 'car', moto: 'motorcycle', motos: 'motorcycle',
+  avion: 'airplane', bateau: 'ship', chat: 'cat', chats: 'cats', chien: 'dog', chiens: 'dogs',
+  cheval: 'horse', chevaux: 'horses', loup: 'wolf', montagne: 'mountain', montagnes: 'mountains',
+  foret: 'forest', 'forêt': 'forest', plage: 'beach', mer: 'ocean', ciel: 'sky', nuit: 'night',
+  noir: 'dark black', sombre: 'dark', espace: 'space galaxy', lune: 'moon', soleil: 'sunset',
+  ville: 'city skyline', fleur: 'flower', fleurs: 'flowers', 'désert': 'desert',
+  foot: 'football soccer', football: 'football soccer', manga: 'anime manga',
+  tomobil: 'car', tomobila: 'car', tomobilat: 'cars', sayara: 'car', sayarat: 'cars',
+  tonobil: 'car', karhba: 'car', kora: 'football soccer', lba7r: 'ocean beach', bahr: 'ocean beach',
+  jbala: 'mountains', jbel: 'mountain', lil: 'night dark', k7al: 'dark black', khal: 'dark black',
+  sama: 'sky', '9amar': 'moon', warda: 'flower',
+  'سيارة': 'car', 'سيارات': 'cars', 'سياره': 'car', 'دراجة': 'motorcycle',
+  'قط': 'cat', 'قطة': 'cat', 'كلب': 'dog', 'حصان': 'horse', 'ذئب': 'wolf', 'أسد': 'lion',
+  'جبل': 'mountain', 'جبال': 'mountains', 'بحر': 'ocean', 'غابة': 'forest', 'صحراء': 'desert',
+  'فضاء': 'space galaxy', 'قمر': 'moon', 'ليل': 'night dark', 'أسود': 'dark black',
+  'مدينة': 'city skyline', 'ورد': 'flower', 'ورود': 'flowers', 'أنمي': 'anime', 'انمي': 'anime',
+  'كرة': 'football soccer', 'رياضة': 'sports', 'طبيعة': 'nature',
+};
+
 function stripNoiseKeywords(raw: string): string {
   return (raw || '').replace(NOISE_QUERY_PATTERN, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function normalizeSearchQuery(raw: string): string {
+  const stripped = stripNoiseKeywords(raw);
+  if (!stripped) return '';
+  const exact = MULTILINGUAL_ALIASES[stripped.toLowerCase()];
+  if (exact) return exact;
+  return stripped
+    .split(/\s+/)
+    .map((w) => MULTILINGUAL_ALIASES[w.toLowerCase()] || w)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function matchesSearchToken(haystack: string, token: string): boolean {
+  const hay = (haystack || '').toLowerCase();
+  const tk = (token || '').toLowerCase().trim();
+  if (!hay || !tk) return false;
+  const esc = tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const stem = tk.length > 3 && tk.endsWith('s') ? tk.slice(0, -1) : tk;
+  const escStem = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`\\b${esc}s?\\b`, 'i').test(hay)) return true;
+  if (stem.length >= 3 && new RegExp(`\\b${escStem}s?\\b`, 'i').test(hay)) return true;
+  if (
+    (tk === 'car' || tk === 'cars') &&
+    /\b(supercars?|hypercars?|sportscars?|racecars?|musclecars?|automotive|porsche|ferrari|lamborghini|lambo|bmw|mercedes|audi|mclaren|bugatti|gtr|nissan|supra|mustang|camaro|dodge|corvette|koenigsegg|pagani|bentley|aston|maserati|gt3|vehicle|sedan|coupe|suv)\b/i.test(hay)
+  ) {
+    return true;
+  }
+  return tk.length >= 5 && (hay.includes(tk) || hay.includes(stem));
 }
 
 function isBlacklistedText(itemText: string, userQuery = ''): boolean {
@@ -529,8 +580,8 @@ async function fetchPinterestRssWallpapers(
             const ownText = `${cleanTitle} ${descRaw}`.toLowerCase();
             const hay = strictQueryMatch ? ownText : `${ownText} ${board.keywords.join(' ')}`.toLowerCase();
             for (const tk of tokens) {
-              if (cleanTitle.toLowerCase().includes(tk)) score += 5;
-              else if (hay.includes(tk)) score += 2;
+              if (matchesSearchToken(cleanTitle, tk)) score += 5;
+              else if (matchesSearchToken(hay, tk)) score += 2;
             }
             if (strictQueryMatch && score === 0) {
               continue;
@@ -553,7 +604,7 @@ async function fetchPinterestRssWallpapers(
               title: cleanTitle,
               authorName: board.label,
               authorProfile: '',
-              category: category || 'all',
+              category: inferCategory(`${cleanTitle} ${board.label}`, category !== 'all' ? category : ''),
               orientation: 'portrait',
               color: '#18181b',
               src: {
@@ -690,7 +741,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       )
     );
 
-    const cleanedUserQuery = stripNoiseKeywords(rawQuery);
+    const cleanedUserQuery = normalizeSearchQuery(rawQuery);
     const isDefaultBrowse = !cleanedUserQuery && (!category || category === 'all');
     const effectiveScenicQuery =
       cleanedUserQuery ||
@@ -711,7 +762,6 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     const rankSearchResults = (arrays: any[][]): UnifiedWallpaperResponseItem[] => {
       const phrase = searchTokens.join(' ');
       const matched: Array<{ item: any; score: number }> = [];
-      const unmatched: Array<{ item: any; score: number }> = [];
 
       for (const arr of arrays) {
         if (!arr || arr.length === 0) continue;
@@ -720,13 +770,12 @@ export default async function handler(req: VercelReq, res: VercelRes) {
           const hay = `${item.title || ''} ${item.category || ''}`.toLowerCase();
           let tokenHits = 0;
           for (const tk of searchTokens) {
-            const stem = tk.length > 3 && tk.endsWith('s') ? tk.slice(0, -1) : tk;
-            if (hay.includes(tk) || (stem.length >= 3 && hay.includes(stem))) {
+            if (matchesSearchToken(hay, tk)) {
               tokenHits++;
             }
           }
           const strictProvider = Boolean(item._strictMatch);
-          const hasExactPhrase = phrase.length >= 2 && hay.includes(phrase);
+          const hasExactPhrase = phrase.length >= 2 && new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(hay);
           const hasAllTokens = tokenHits === searchTokens.length;
 
           let score = 0;
@@ -738,18 +787,13 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
           if (tokenHits > 0 || strictProvider) {
             matched.push({ item, score });
-          } else {
-            unmatched.push({ item, score: -rankIdx });
           }
         });
       }
 
       matched.sort((a, b) => b.score - a.score);
-      if (matched.length >= 8) {
-        return matched.map((m) => m.item);
-      }
-      unmatched.sort((a, b) => b.score - a.score);
-      return [...matched.map((m) => m.item), ...unmatched.map((u) => u.item)];
+      // Never pad an explicit search with unrelated stock photos
+      return matched.map((m) => m.item);
     };
 
     const mergeResults = (...arrays: any[][]) =>
@@ -1022,7 +1066,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
         return [];
       }
       const items = await fetchPinterestRssWallpapers(cleanedUserQuery, category, page, count, isSpecificSearch);
-      return isSpecificSearch ? items.map((it) => ({ ...it, _strictMatch: true })) : items;
+      return items;
     };
 
     let collected: UnifiedWallpaperResponseItem[] = [];
@@ -1113,7 +1157,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     collected = collected
       .filter((w) => {
         if (!w?.url || !w.url.startsWith('http') || seenUrls.has(w.url)) return false;
-        if (isBlacklistedText(w.title || '', rawQuery)) return false;
+        if (isBlacklistedText(w.title || '', `${rawQuery} ${cleanedUserQuery}`)) return false;
         if (!matchesStrictOrientation(w.width, w.height, orientationParam)) return false;
         seenUrls.add(w.url);
         return true;

@@ -202,6 +202,22 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
     }
   }, [isLoadingMore, hasMore, wallpapers.length, triggerLoadMore]);
 
+  if (wallpapers.length === 0 && isLoadingMore) {
+    const skeletonHeights = strictOrientation === 'portrait'
+      ? ['aspect-[9/16]', 'aspect-[2/3]', 'aspect-[3/4]', 'aspect-[9/16]']
+      : ['aspect-[16/9]', 'aspect-[4/3]', 'aspect-[3/2]', 'aspect-[16/10]'];
+    return (
+      <div className="w-full grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" aria-busy="true" aria-label="Loading wallpapers">
+        {Array.from({ length: 8 }).map((_, idx) => (
+          <div
+            key={idx}
+            className={`${skeletonHeights[idx % skeletonHeights.length]} rounded-xl border-2 border-[#c9b086]/60 dark:border-[#3c2b1c] bg-gradient-to-br from-[#e8d5b3] via-[#dec69b] to-[#d2b584] dark:from-[#261b12] dark:via-[#1e150e] dark:to-[#140e09] animate-pulse`}
+          />
+        ))}
+      </div>
+    );
+  }
+
   if (wallpapers.length === 0 && !isLoadingMore) {
     return (
       <div className="w-full py-16 px-4 text-center rounded-2xl border-2 border-[#c9b086] dark:border-[#3c2b1c] bg-[#f8efe0]/95 dark:bg-[#1d150e]/95 flex flex-col items-center justify-center space-y-4">

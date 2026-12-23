@@ -170,6 +170,145 @@ export function stripNoiseKeywords(rawQuery: string): string {
   return cleaned;
 }
 
+const MULTILINGUAL_QUERY_ALIASES: Record<string, string> = {
+  // French -> English
+  voiture: 'car',
+  voitures: 'cars',
+  auto: 'car',
+  moto: 'motorcycle',
+  motos: 'motorcycle',
+  avion: 'airplane',
+  bateau: 'ship',
+  chat: 'cat',
+  chats: 'cats',
+  chien: 'dog',
+  chiens: 'dogs',
+  cheval: 'horse',
+  chevaux: 'horses',
+  loup: 'wolf',
+  montagne: 'mountain',
+  montagnes: 'mountains',
+  foret: 'forest',
+  'forêt': 'forest',
+  plage: 'beach',
+  mer: 'ocean',
+  ciel: 'sky',
+  nuit: 'night',
+  noir: 'dark black',
+  sombre: 'dark',
+  espace: 'space galaxy',
+  lune: 'moon',
+  soleil: 'sunset',
+  ville: 'city skyline',
+  fleur: 'flower',
+  fleurs: 'flowers',
+  desert: 'desert',
+  'désert': 'desert',
+  anime: 'anime',
+  manga: 'anime manga',
+  football: 'football soccer',
+  foot: 'football soccer',
+  // Moroccan Darija / Arabic transliteration -> English
+  tomobil: 'car',
+  tomobila: 'car',
+  tomobilat: 'cars',
+  sayara: 'car',
+  sayarat: 'cars',
+  tonobil: 'car',
+  karhba: 'car',
+  kora: 'football soccer',
+  lba7r: 'ocean beach',
+  bahr: 'ocean beach',
+  jbala: 'mountains',
+  jbel: 'mountain',
+  lil: 'night dark',
+  k7al: 'dark black',
+  khal: 'dark black',
+  sama: 'sky',
+  '9amar': 'moon',
+  warda: 'flower',
+  // Arabic script -> English
+  'سيارة': 'car',
+  'سيارات': 'cars',
+  'سياره': 'car',
+  'دراجة': 'motorcycle',
+  'قط': 'cat',
+  'قطة': 'cat',
+  'كلب': 'dog',
+  'حصان': 'horse',
+  'ذئب': 'wolf',
+  'أسد': 'lion',
+  'جبل': 'mountain',
+  'جبال': 'mountains',
+  'بحر': 'ocean',
+  'غابة': 'forest',
+  'صحراء': 'desert',
+  'فضاء': 'space galaxy',
+  'قمر': 'moon',
+  'ليل': 'night dark',
+  'أسود': 'dark black',
+  'مدينة': 'city skyline',
+  'ورد': 'flower',
+  'ورود': 'flowers',
+  'أنمي': 'anime',
+  'انمي': 'anime',
+  'كرة': 'football soccer',
+  'رياضة': 'sports',
+  'طبيعة': 'nature',
+};
+
+/**
+ * Strips noise keywords ("4K", "wallpaper", etc.) and maps common French, Arabic,
+ * and Darija search terms to English so all upstream wallpaper APIs return accurate results.
+ */
+export function normalizeSearchQuery(rawQuery: string): string {
+  const stripped = stripNoiseKeywords(rawQuery);
+  if (!stripped) return '';
+  const exactAlias = MULTILINGUAL_QUERY_ALIASES[stripped.toLowerCase()];
+  if (exactAlias) return exactAlias;
+  return stripped
+    .split(/\s+/)
+    .map((word) => {
+      const lower = word.toLowerCase();
+      return MULTILINGUAL_QUERY_ALIASES[lower] || word;
+    })
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Word-boundary / compound-safe token check so short queries like "car"
+ * match "car", "cars", "supercar", "hypercar" — NOT "card", "care", "cartoon", "scarf".
+ */
+export function matchesSearchToken(haystack: string, token: string): boolean {
+  const hay = (haystack || '').toLowerCase();
+  const tk = (token || '').toLowerCase().trim();
+  if (!hay || !tk) return false;
+
+  const escaped = tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const stem = tk.length > 3 && tk.endsWith('s') ? tk.slice(0, -1) : tk;
+  const escapedStem = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  // Exact word or plural match
+  if (new RegExp(`\\b${escaped}s?\\b`, 'i').test(hay)) return true;
+  if (stem.length >= 3 && new RegExp(`\\b${escapedStem}s?\\b`, 'i').test(hay)) return true;
+
+  // Allow automotive compound matches for "car" (supercar, hypercar, sportscar, racecar)
+  if (tk === 'car' || tk === 'cars') {
+    if (/\b(supercars?|hypercars?|sportscars?|racecars?|musclecars?|automotive|porsche|ferrari|lamborghini|lambo|bmw|mercedes|audi|mclaren|bugatti|gtr|nissan|supra|mustang|camaro|dodge|corvette|koenigsegg|pagani|bentley|aston|maserati|gt3|vehicle|sedan|coupe|suv)\b/i.test(hay)) {
+      return true;
+    }
+  }
+
+  // For longer tokens (>= 5 chars), substring match is safe and helpful (e.g. "spider" -> "spiderman")
+  if (tk.length >= 5 && (hay.includes(tk) || hay.includes(stem))) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Returns true if an item's text matches a blacklisted off-topic keyword
  * (unless the user explicitly searched for that keyword).

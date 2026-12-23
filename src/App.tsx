@@ -134,8 +134,15 @@ export default function App() {
     return '';
   });
 
-  // Snappy search debounce (160ms) so typing feels instant
-  const debouncedSearch = useDebounce(searchQuery, 160);
+  const [submittedSearch, setSubmittedSearch] = useState<string | null>(null);
+  // 260ms debounce reduces intermediate junk queries ("c", "ca") while typing on mobile
+  const debouncedRaw = useDebounce(searchQuery, 260);
+  const debouncedSearch = useMemo(() => {
+    const raw = (submittedSearch !== null ? submittedSearch : debouncedRaw).trim();
+    // Ignore 1-char partial input so typing "c" -> "ca" -> "car" never triggers random USB-C cable results
+    if (raw.length === 1) return '';
+    return raw;
+  }, [submittedSearch, debouncedRaw]);
 
   // Infinite Scroll & Wallpapers State
   const [wallpapers, setWallpapers] = useState<Wallpaper[]>([]);
@@ -148,6 +155,8 @@ export default function App() {
   const [isPackingZip, setIsPackingZip] = useState(false);
   const [packProgress, setPackProgress] = useState<string | null>(null);
   const isFetchingRef = useRef(false);
+  const activeRequestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   // Modals state
   const [selectedWallpaper, setSelectedWallpaper] = useState<Wallpaper | null>(null);
@@ -275,10 +284,20 @@ export default function App() {
     if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
   }, [activeCollection, selectedCategory, deviceMode, orientation, debouncedSearch]);
 
-  // Initial and Category/Search/Color/Resolution load (generous 40-item batch for strict filtering headroom)
+  // Initial and Category/Search/Color/Resolution load (cancels stale requests so older fetches never overwrite new searches)
   const loadInitialWallpapers = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const reqId = ++activeRequestIdRef.current;
+
     isFetchingRef.current = true;
     setIsLoadingMore(true);
+    setWallpapers([]);
+    setDeadImageIds(new Set());
+    setMismatchedOrientationIds(new Set());
+    setPage(1);
+
     const batchSize = 40;
     const effectiveQuery =
       deviceMode === 'tablet' && !debouncedSearch.trim() ? 'scenic tablet landscape aesthetic' : debouncedSearch;
@@ -292,36 +311,47 @@ export default function App() {
         selectedColor !== 'all' ? selectedColor : undefined,
         selectedResolution !== 'all' ? selectedResolution : undefined,
         orientation !== 'all' ? orientation : undefined,
-        'all'
+        'all',
+        controller.signal
       );
 
+      if (reqId !== activeRequestIdRef.current || controller.signal.aborted) return;
+
       setWallpapers(res.wallpapers);
-      setDeadImageIds(new Set());
-      setMismatchedOrientationIds(new Set());
       setPage(1);
       setHasMore(res.hasMore);
       setTotalIndexed(res.total);
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || controller.signal.aborted || reqId !== activeRequestIdRef.current) {
+        return;
+      }
       console.error('Failed to load initial wallpapers:', err);
     } finally {
-      isFetchingRef.current = false;
-      setIsLoadingMore(false);
+      if (reqId === activeRequestIdRef.current) {
+        isFetchingRef.current = false;
+        setIsLoadingMore(false);
+      }
     }
   }, [selectedCategory, debouncedSearch, selectedColor, selectedResolution, orientation, deviceMode]);
 
   useEffect(() => {
     loadInitialWallpapers();
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [loadInitialWallpapers]);
 
-  // High-performance Infinite Scroll Handler (loads 36+ wallpapers continuously as user scrolls)
+  // High-performance Infinite Scroll Handler (guarded by activeRequestIdRef so old pages never append to a new search)
   const handleLoadMore = useCallback(async () => {
     if (isFetchingRef.current || !hasMore) return;
+    const reqId = activeRequestIdRef.current;
+    const signal = abortControllerRef.current?.signal;
     isFetchingRef.current = true;
     setIsLoadingMore(true);
     const nextPage = page + 1;
     const batchSize = 36;
     const effectiveQuery =
-      deviceMode === 'tablet' && !debouncedSearch.trim() ? 'tablet 4k aesthetic' : debouncedSearch;
+      deviceMode === 'tablet' && !debouncedSearch.trim() ? 'scenic tablet landscape aesthetic' : debouncedSearch;
 
     try {
       const res = await fetchAggregatedWallpapers(
@@ -332,8 +362,11 @@ export default function App() {
         selectedColor !== 'all' ? selectedColor : undefined,
         selectedResolution !== 'all' ? selectedResolution : undefined,
         orientation !== 'all' ? orientation : undefined,
-        'all'
+        'all',
+        signal
       );
+
+      if (reqId !== activeRequestIdRef.current || signal?.aborted) return;
 
       if (res.wallpapers && res.wallpapers.length > 0) {
         setWallpapers((prev) => {
@@ -346,11 +379,16 @@ export default function App() {
       } else {
         setHasMore(false);
       }
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || signal?.aborted || reqId !== activeRequestIdRef.current) {
+        return;
+      }
       console.error('Infinite scroll fetch error:', err);
     } finally {
-      isFetchingRef.current = false;
-      setIsLoadingMore(false);
+      if (reqId === activeRequestIdRef.current) {
+        isFetchingRef.current = false;
+        setIsLoadingMore(false);
+      }
     }
   }, [hasMore, page, selectedCategory, debouncedSearch, selectedColor, selectedResolution, orientation, deviceMode]);
 
@@ -525,6 +563,7 @@ export default function App() {
             <PixelDropHero
               searchQuery={searchQuery}
               onSearchChange={(val) => {
+                setSubmittedSearch(null);
                 setActiveCollection(null);
                 setSearchQuery(val);
                 if (val.trim()) {
@@ -533,8 +572,19 @@ export default function App() {
                 setActiveTab('wallpapers');
                 setPage(1);
               }}
+              onSearchSubmit={(val) => {
+                setActiveCollection(null);
+                setSearchQuery(val);
+                setSubmittedSearch(val);
+                if (val.trim()) {
+                  setSelectedCategory('all');
+                }
+                setActiveTab('wallpapers');
+                setPage(1);
+              }}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
+                setSubmittedSearch(null);
                 setActiveCollection(null);
                 setSelectedCategory(cat);
                 setSearchQuery('');
@@ -550,6 +600,7 @@ export default function App() {
             <CategoryPills
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
+                setSubmittedSearch(null);
                 setActiveCollection(null);
                 setSelectedCategory(cat);
                 setSearchQuery('');
@@ -607,7 +658,10 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => {
+                    setSubmittedSearch(null);
+                    setSearchQuery('');
+                  }}
                   className="text-[#8f341b] dark:text-[#d49a3a] hover:underline font-semibold cursor-pointer flex items-center gap-1"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -655,6 +709,7 @@ export default function App() {
           }}
           onToggleFavorite={toggleFavorite}
           onResetSearch={() => {
+            setSubmittedSearch(null);
             setActiveCollection(null);
             setSearchQuery('');
             setSelectedCategory('all');

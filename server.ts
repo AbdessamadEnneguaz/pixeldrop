@@ -7,6 +7,8 @@ import { fetchPinterestWallpapers } from './api/_pinterest';
 import { getCollectionByPath } from './src/data/collections';
 import {
   stripNoiseKeywords,
+  normalizeSearchQuery,
+  matchesSearchToken,
   isBlacklistedText,
   matchesStrictOrientation,
   getCurationQualityScore,
@@ -51,8 +53,8 @@ async function startServer() {
         Math.max(12, parseInt((req.query.per_page as string) || (req.query.perPage as string) || '36', 10))
       );
 
-      // Strip generic "4K"/"UHD"/"wallpaper"/"background" noise before querying upstream APIs
-      const cleanedUserQuery = stripNoiseKeywords(rawQuery);
+      // Strip noise ("4K"/"wallpaper") and map French/Darija/Arabic aliases (e.g. voiture/tomobil/sayara -> car)
+      const cleanedUserQuery = normalizeSearchQuery(rawQuery);
       const isDefaultBrowse = !cleanedUserQuery && (!category || category === 'all');
       const effectiveScenicQuery =
         cleanedUserQuery ||
@@ -148,11 +150,10 @@ async function startServer() {
         return resList;
       };
 
-      // Relevance ranker & noise filter for explicit user search queries
+      // Relevance ranker & strict noise filter for explicit user search queries
       const rankSearchResults = (arrays: any[][]) => {
         const phrase = searchTokens.join(' ');
         const matched: Array<{ item: any; score: number }> = [];
-        const unmatched: Array<{ item: any; score: number }> = [];
 
         for (const arr of arrays) {
           if (!arr || arr.length === 0) continue;
@@ -161,13 +162,12 @@ async function startServer() {
             const hay = `${item.title || ''} ${item.alt || ''} ${item.category || ''}`.toLowerCase();
             let tokenHits = 0;
             for (const tk of searchTokens) {
-              const stem = tk.length > 3 && tk.endsWith('s') ? tk.slice(0, -1) : tk;
-              if (hay.includes(tk) || (stem.length >= 3 && hay.includes(stem))) {
+              if (matchesSearchToken(hay, tk)) {
                 tokenHits++;
               }
             }
             const strictProvider = Boolean(item._strictMatch);
-            const hasExactPhrase = phrase.length >= 2 && hay.includes(phrase);
+            const hasExactPhrase = phrase.length >= 2 && new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(hay);
             const hasAllTokens = tokenHits === searchTokens.length;
 
             let score = 0;
@@ -179,19 +179,13 @@ async function startServer() {
 
             if (tokenHits > 0 || strictProvider) {
               matched.push({ item, score });
-            } else {
-              unmatched.push({ item, score: -rankIdx });
             }
           });
         }
 
         matched.sort((a, b) => b.score - a.score);
-        // Only append lower-confidence stock fallbacks when fewer than 8 direct matches exist
-        if (matched.length >= 8) {
-          return matched.map((m) => m.item);
-        }
-        unmatched.sort((a, b) => b.score - a.score);
-        return [...matched.map((m) => m.item), ...unmatched.map((u) => u.item)];
+        // Never pad an explicit search with unrelated stock photos
+        return matched.map((m) => m.item);
       };
 
       const mergeResults = (arrays: any[][]) =>
@@ -200,7 +194,7 @@ async function startServer() {
       // 1. Wallhaven fetcher
       const fetchWallhaven = async (q: string, p: number, count: number) => {
         try {
-          const baseWQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
+          const baseWQuery = normalizeSearchQuery(q) || effectiveScenicQuery;
           const wQuery = isDefaultBrowse
             ? `${baseWQuery.replace(/\bhorizon\b/gi, '').trim()} -game -logo`
             : baseWQuery;
@@ -270,7 +264,7 @@ async function startServer() {
         try {
           const pbKey = process.env.PIXABAY_API_KEY?.trim();
           if (!pbKey) return [];
-          const pbQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
+          const pbQuery = normalizeSearchQuery(q) || effectiveScenicQuery;
           const imgType = isIllus ? 'illustration' : 'all';
           const pbOrientation =
             orientationParam === 'portrait'
@@ -328,7 +322,7 @@ async function startServer() {
         try {
           const unsKey = (process.env.UNSPLASH_ACCESS_KEY || 'Vl7pE2WkmQT6APUmQOkcNTasiaCCpLd-ckpqhjZpxcI').trim();
           if (!unsKey) return [];
-          const uQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
+          const uQuery = normalizeSearchQuery(q) || effectiveScenicQuery;
           const unsplashOrient =
             orientationParam === 'portrait' || orientationParam === 'landscape'
               ? `&orientation=${orientationParam}`
@@ -390,7 +384,7 @@ async function startServer() {
         try {
           const pxKey = process.env.PEXELS_API_KEY?.trim();
           if (!pxKey) return [];
-          const pxQuery = stripNoiseKeywords(q) || effectiveScenicQuery;
+          const pxQuery = normalizeSearchQuery(q) || effectiveScenicQuery;
           let url = '';
           if (pxQuery) {
             const searchParams = new URLSearchParams();
@@ -459,14 +453,17 @@ async function startServer() {
           return [];
         }
         const items = await fetchPinterestWallpapers({
-          query: stripNoiseKeywords(q),
+          query: normalizeSearchQuery(q),
           category,
           orientation: orientationParam,
           page: p,
           perPage: count,
           fastRssOnly,
         });
-        return isSpecificSearch ? items.map((it) => ({ ...it, _strictMatch: true })) : items;
+        return items.map((it) => {
+          const cleanCat = inferCategoryFromText(`${it.title || ''} ${it.authorName || ''}`, category !== 'all' ? category : '');
+          return { ...it, category: cleanCat };
+        });
       };
 
       let wallpapers: any[] = [];
@@ -572,7 +569,7 @@ async function startServer() {
           ) {
             return false;
           }
-          if (isBlacklistedText(`${w.title || ''} ${w.description || ''}`, rawQuery)) {
+          if (isBlacklistedText(`${w.title || ''} ${w.description || ''}`, `${rawQuery} ${cleanedUserQuery}`)) {
             return false;
           }
           if (!matchesStrictOrientation(w.width, w.height, oriFilter)) {

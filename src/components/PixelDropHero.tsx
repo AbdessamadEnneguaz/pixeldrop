@@ -7,6 +7,7 @@ import heroCowboyEmblem from '../assets/images/western_cowboy_hero_emblem_179614
 interface PixelDropHeroProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
+  onSearchSubmit?: (value: string) => void;
   selectedCategory: WallpaperCategory;
   onSelectCategory: (category: WallpaperCategory) => void;
   totalCount: number;
@@ -34,6 +35,7 @@ const GENRE_FILTERS: {
 export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
   searchQuery,
   onSearchChange,
+  onSearchSubmit,
   selectedCategory,
   onSelectCategory,
   totalCount,
@@ -51,12 +53,15 @@ export const PixelDropHero: React.FC<PixelDropHeroProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSearchChange(localInput.trim());
+    const val = localInput.trim();
+    if (onSearchSubmit) onSearchSubmit(val);
+    else onSearchChange(val);
   };
 
   const handleClear = () => {
     setLocalInput('');
-    onSearchChange('');
+    if (onSearchSubmit) onSearchSubmit('');
+    else onSearchChange('');
   };
 
   return (
