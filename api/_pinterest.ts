@@ -513,14 +513,17 @@ function normalizePinterestPinObject(
   const mediumUrl = upgradePinterestImageUrl(String(images['474x']?.url || thumbUrl), '474x');
   const smallUrl = upgradePinterestImageUrl(String(images['236x']?.url || mediumUrl), '236x');
 
-  const rawTitle = String(pin.grid_title || pin.title || pin.seo_alt_text || pin.description || '')
+  const pickStr = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const rawTitle = [pickStr(pin.grid_title), pickStr(pin.title), pickStr(pin.seo_alt_text), pickStr(pin.description)]
+    .find((s) => s.length > 0) || '';
+  const cleanedRawTitle = rawTitle
     .replace(/#[\w-]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
   const cleanTitle =
-    rawTitle && rawTitle.length > 3
-      ? rawTitle.slice(0, 90)
+    cleanedRawTitle && cleanedRawTitle.length > 2
+      ? cleanedRawTitle.slice(0, 90)
       : `${fallbackQuery.replace(/\s+wallpaper$/i, '').trim() || 'Curated'} Wallpaper`;
 
   const pinnerName =
@@ -790,7 +793,7 @@ async function fetchViaBaseSearchResource(
     const options: Record<string, unknown> = {
       query: searchTerm,
       scope: 'pins',
-      page_size: Math.min(Math.max(perPage + 8, 24), 50),
+      page_size: Math.min(Math.max(perPage + 10, 28), 50),
     };
     if (bookmarks) {
       options.bookmarks = bookmarks;
@@ -1014,46 +1017,47 @@ export async function fetchPinterestWallpapers(
       collected = await fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.7));
     }
   } else if (isSpecificSearch) {
-    // User typed a specific search query: run BaseSearchResource + strictly-matched RSS only (never return unrelated pins!)
+    // User typed a specific search query: combine live Pinterest BaseSearchResource + strictly-matched RSS
     const [rssMatched, searchItems] = await Promise.all([
       fetchViaPublicBoardsRss(targetBoards, category, rawQuery, page, 2600, true),
-      fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.85)),
+      fetchViaBaseSearchResource(effectiveQuery, category, page, Math.ceil(perPage * 0.9)),
     ]);
+
+    // Rank BaseSearchResource pins so exact-title matches come first, while preserving valid anime/character pins
+    // whose titles use nicknames, Japanese names, or emojis (e.g. "Satoru" / "Limitless" for "gojo").
     const searchTokens = rawQuery
       .toLowerCase()
       .split(/\s+/)
       .map((t) => t.replace(/[^\p{L}\p{N}-]/gu, ''))
       .filter((t) => t.length >= 2 && !['wallpaper', 'wallpapers', '4k', 'hd', 'uhd', 'background', 'backgrounds', 'phone', 'desktop', 'aesthetic'].includes(t));
-    const filteredSearch =
-      searchTokens.length === 0
-        ? searchItems
-        : searchItems.filter((item) => {
-            const hay = `${item.title || ''} ${item.authorName || ''}`.toLowerCase();
-            return searchTokens.some((tk) => {
-              const esc = tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-              const stem = tk.length > 3 && tk.endsWith('s') ? tk.slice(0, -1) : tk;
-              const escStem = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-              if (new RegExp(`\\b${esc}s?\\b`, 'i').test(hay)) return true;
-              if (stem.length >= 3 && new RegExp(`\\b${escStem}s?\\b`, 'i').test(hay)) return true;
-              if (
-                (tk === 'car' || tk === 'cars') &&
-                /\b(supercars?|hypercars?|sportscars?|automotive|porsche|ferrari|lamborghini|lambo|bmw|mercedes|audi|mclaren|bugatti|gtr|nissan|supra|mustang|camaro|dodge|corvette|gt3|vehicle|coupe|sedan)\b/i.test(hay)
-              ) {
-                return true;
-              }
-              return tk.length >= 5 && hay.includes(tk);
-            });
-          });
-    const maxLen = Math.max(filteredSearch.length, rssMatched.length);
+
+    const scoredSearch = searchItems.map((item, idx) => {
+      const hay = `${item.title || ''} ${item.authorName || ''}`.toLowerCase();
+      let score = -idx * 0.25;
+      for (const tk of searchTokens) {
+        const esc = tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`\\b${esc}s?\\b`, 'i').test(hay)) score += 20;
+        else if (tk.length >= 4 && hay.includes(tk)) score += 12;
+      }
+      return { item, score };
+    });
+    scoredSearch.sort((a, b) => b.score - a.score);
+    const rankedSearch = scoredSearch.map((x) => x.item);
+
+    const maxLen = Math.max(rankedSearch.length, rssMatched.length);
     for (let i = 0; i < maxLen; i++) {
-      if (i < filteredSearch.length && !seen.has(filteredSearch[i].fullUrl)) {
-        seen.add(filteredSearch[i].fullUrl);
-        collected.push(filteredSearch[i]);
+      if (i < rankedSearch.length && !seen.has(rankedSearch[i].fullUrl)) {
+        seen.add(rankedSearch[i].fullUrl);
+        collected.push(rankedSearch[i]);
       }
       if (i < rssMatched.length && !seen.has(rssMatched[i].fullUrl)) {
         seen.add(rssMatched[i].fullUrl);
         collected.push(rssMatched[i]);
       }
+    }
+
+    if (collected.length === 0) {
+      collected = await fetchViaSearchHtmlPwsData(effectiveQuery, category);
     }
   } else {
     // Dedicated /api/pinterest browse: RSS + BaseSearchResource

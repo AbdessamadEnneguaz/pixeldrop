@@ -26,6 +26,9 @@ async function startServer() {
 
   // 2-minute server response cache for instant repeat/tabbed/category searches
   const wallpapersResponseCache = new Map<string, { payload: any; expiresAt: number }>();
+  // Wallhaven 10-minute per-query cache + 429 rate-limit cooldown so rapid searches never stall
+  const wallhavenQueryCache = new Map<string, { items: any[]; expiresAt: number }>();
+  let wallhavenCooldownUntil = 0;
 
   const fastFetch = async (url: string, init: RequestInit = {}, timeoutMs = 3200): Promise<Response> => {
     const controller = new AbortController();
@@ -191,13 +194,19 @@ async function startServer() {
       const mergeResults = (arrays: any[][]) =>
         isSpecificSearch ? rankSearchResults(arrays) : interleaveAndShuffle(arrays);
 
-      // 1. Wallhaven fetcher
+      // 1. Wallhaven fetcher (with 10-min cache & HTTP 429 cooldown protection)
       const fetchWallhaven = async (q: string, p: number, count: number) => {
         try {
+          if (Date.now() < wallhavenCooldownUntil) return [];
           const baseWQuery = normalizeSearchQuery(q) || effectiveScenicQuery;
           const wQuery = isDefaultBrowse
             ? `${baseWQuery.replace(/\bhorizon\b/gi, '').trim()} -game -logo`
             : baseWQuery;
+          const whCacheKey = `${wQuery.toLowerCase()}|${orientationParam}|${p}`;
+          const whCached = wallhavenQueryCache.get(whCacheKey);
+          if (whCached && Date.now() < whCached.expiresAt) {
+            return whCached.items.slice(0, count);
+          }
           const whKey = process.env.WALLHAVEN_API_KEY?.trim() || '';
           const keyParam = whKey ? `apikey=${encodeURIComponent(whKey)}&` : '';
           const ratioParam =
@@ -214,10 +223,15 @@ async function startServer() {
           const resp = await fastFetch(url, {
             headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' },
           });
+          if (resp.status === 429) {
+            const retrySec = parseInt(resp.headers.get('retry-after') || '25', 10) || 25;
+            wallhavenCooldownUntil = Date.now() + Math.min(Math.max(retrySec, 10), 60) * 1000;
+            return [];
+          }
           if (!resp.ok) return [];
           const data: any = await resp.json();
           const items = data.data || [];
-          return items.slice(0, count).map((item: any) => {
+          const mapped = items.map((item: any) => {
             const width = Number(item.dimension_x) || 1920;
             const height = Number(item.dimension_y) || 1080;
             const orientation = width > height ? 'landscape' : width < height ? 'portrait' : 'square';
@@ -253,6 +267,14 @@ async function startServer() {
               },
             };
           });
+          if (mapped.length > 0) {
+            if (wallhavenQueryCache.size > 120) {
+              const oldest = wallhavenQueryCache.keys().next().value;
+              if (oldest) wallhavenQueryCache.delete(oldest);
+            }
+            wallhavenQueryCache.set(whCacheKey, { items: mapped, expiresAt: Date.now() + 10 * 60 * 1000 });
+          }
+          return mapped.slice(0, count);
         } catch (e) {
           console.error('[Express] Wallhaven error:', e);
           return [];
@@ -448,8 +470,9 @@ async function startServer() {
       };
 
       const fetchPinterest = async (q: string, p: number, count: number, fastRssOnly = true) => {
-        // RSS pins are portrait 1080x1920; never mix them into strict PC landscape queries
-        if (orientationParam === 'landscape' && sourceParam !== 'pinterest') {
+        // RSS pins are portrait 1080x1920; skip them on default PC landscape feeds.
+        // For specific searches (e.g. gojo, sukuna, car), allow live BaseSearchResource which carries real dimensions.
+        if (orientationParam === 'landscape' && sourceParam !== 'pinterest' && !isSpecificSearch) {
           return [];
         }
         const items = await fetchPinterestWallpapers({
@@ -462,7 +485,8 @@ async function startServer() {
         });
         return items.map((it) => {
           const cleanCat = inferCategoryFromText(`${it.title || ''} ${it.authorName || ''}`, category !== 'all' ? category : '');
-          return { ...it, category: cleanCat };
+          const isLivePinSearch = isSpecificSearch && !String(it.id || '').startsWith('pinterest-rss-');
+          return { ...it, category: cleanCat, ...(isLivePinSearch ? { _strictMatch: true } : {}) };
         });
       };
 
@@ -471,7 +495,10 @@ async function startServer() {
 
       const hasAdvancedPexelsFilter = Boolean((color && color !== 'all') || (size && size !== 'all'));
       const largeChunk = Math.max(20, Math.ceil(perPage * 0.65));
-      const pinChunk = orientationParam === 'landscape' ? 0 : Math.max(12, Math.ceil(perPage / 3));
+      const pinChunk =
+        orientationParam === 'landscape' && !isSpecificSearch
+          ? 0
+          : Math.max(16, Math.ceil(perPage / 2));
 
       if (sourceParam === 'pinterest') {
         const pin = await fetchPinterest(effectiveScenicQuery, page, perPage, false);

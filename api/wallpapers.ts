@@ -222,6 +222,10 @@ const PINTEREST_CATEGORY_GROUPS: Record<string, string[]> = {
 
 const rssXmlCache = new Map<string, { xml: string; expiresAt: number }>();
 const wallpapersResponseCache = new Map<string, { payload: unknown; expiresAt: number }>();
+const wallhavenQueryCache = new Map<string, { items: any[]; expiresAt: number }>();
+let wallhavenCooldownUntil = 0;
+let pinterestGuestSession: { cookieStr: string; csrfToken: string; expiresAt: number } | null = null;
+const pinterestBookmarkCache = new Map<string, { bookmark: string; ts: number }>();
 
 async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 3500): Promise<Response> {
   const controller = new AbortController();
@@ -656,6 +660,232 @@ async function fetchPinterestRssWallpapers(
   return ordered.slice(0, perPage);
 }
 
+async function getPinterestGuestSession(): Promise<{ cookieStr: string; csrfToken: string }> {
+  const now = Date.now();
+  if (pinterestGuestSession && now < pinterestGuestSession.expiresAt && pinterestGuestSession.csrfToken) {
+    return { cookieStr: pinterestGuestSession.cookieStr, csrfToken: pinterestGuestSession.csrfToken };
+  }
+  try {
+    const resp = await fetchWithTimeout(
+      'https://www.pinterest.com/',
+      {
+        headers: {
+          'User-Agent': PINTEREST_UA,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      },
+      4000
+    );
+    if (!resp.ok) return { cookieStr: '', csrfToken: '' };
+    const setCookies =
+      typeof (resp.headers as any).getSetCookie === 'function'
+        ? ((resp.headers as any).getSetCookie() as string[])
+        : [resp.headers.get('set-cookie') || ''];
+    const cookieStr = setCookies
+      .map((c) => c.split(';')[0]?.trim())
+      .filter(Boolean)
+      .join('; ');
+    const csrfToken = (cookieStr.match(/csrftoken=([^;]+)/) || [])[1] || '';
+    if (!csrfToken) return { cookieStr: '', csrfToken: '' };
+    pinterestGuestSession = { cookieStr, csrfToken, expiresAt: now + 10 * 60 * 1000 };
+    return { cookieStr, csrfToken };
+  } catch {
+    return { cookieStr: '', csrfToken: '' };
+  }
+}
+
+function normalizeLivePinterestPin(pin: any, category: string, fallbackQuery: string): UnifiedWallpaperResponseItem | null {
+  if (!pin || typeof pin !== 'object') return null;
+  if (pin.type && pin.type !== 'pin') return null;
+  if (pin.is_video === true || Boolean(pin.videos)) return null;
+  const images = pin.images || {};
+  const origObj = images.orig || images['1200x'] || images['736x'] || images['474x'];
+  const rawOrigUrl = String(origObj?.url || pin.image_large_url || '');
+  if (!rawOrigUrl || !rawOrigUrl.includes('i.pinimg.com') || rawOrigUrl.includes('/avatars/') || rawOrigUrl.includes('.gif')) {
+    return null;
+  }
+  const width = Number(origObj?.width || images['736x']?.width || 1080);
+  const height = Number(origObj?.height || images['736x']?.height || 1920);
+  if (width > 0 && height > 0 && width < 450 && height < 450) return null;
+
+  const fullUrl = upgradePinterestUrl(rawOrigUrl, 'originals');
+  const thumbUrl = upgradePinterestUrl(String(images['736x']?.url || rawOrigUrl), '736x');
+  const mediumUrl = upgradePinterestUrl(String(images['474x']?.url || thumbUrl), '474x');
+  const smallUrl = upgradePinterestUrl(String(images['236x']?.url || mediumUrl), '236x');
+  const pickStr = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const rawTitle =
+    [pickStr(pin.grid_title), pickStr(pin.title), pickStr(pin.seo_alt_text), pickStr(pin.description)]
+      .find((s) => s.length > 0) || '';
+  const cleanRaw = rawTitle.replace(/#[\w-]+/g, '').replace(/\s+/g, ' ').trim();
+  const cleanTitle = sanitizeTitle(
+    cleanRaw.length > 2 ? cleanRaw.slice(0, 90) : `${fallbackQuery.replace(/\s+wallpaper$/i, '').trim() || 'Curated'} Wallpaper`,
+    width,
+    height
+  );
+  const pinnerName = String(pin.pinner?.full_name || pin.pinner?.username || '').trim() || 'Pinterest Curator';
+  const orientation: 'landscape' | 'portrait' | 'square' =
+    width > height ? 'landscape' : width < height ? 'portrait' : 'square';
+  const pinId = String(pin.id || Math.random().toString(36).slice(2, 11));
+  return {
+    id: `pinterest-${pinId}`,
+    url: fullUrl,
+    thumbnail: thumbUrl,
+    fullUrl,
+    thumbUrl,
+    imageUrl: thumbUrl,
+    source: 'Pinterest',
+    photographer: pinnerName,
+    width,
+    height,
+    title: cleanTitle,
+    authorName: pinnerName,
+    authorProfile: '',
+    category: inferCategory(`${cleanTitle} ${fallbackQuery}`, category !== 'all' ? category : ''),
+    orientation,
+    color: String(pin.dominant_color || '#18181b'),
+    src: {
+      original: fullUrl,
+      large2x: fullUrl,
+      large: thumbUrl,
+      medium: mediumUrl,
+      small: smallUrl,
+      portrait: thumbUrl,
+      landscape: fullUrl,
+      tiny: smallUrl,
+    },
+  };
+}
+
+async function fetchPinterestBaseSearch(
+  query: string,
+  category: string,
+  orientationParam: string,
+  page: number,
+  perPage: number
+): Promise<UnifiedWallpaperResponseItem[]> {
+  try {
+    const { cookieStr, csrfToken } = await getPinterestGuestSession();
+    if (!csrfToken) return [];
+    const orientSuffix =
+      orientationParam === 'portrait' ? ' phone' : orientationParam === 'landscape' ? ' desktop' : '';
+    const searchTerm = /wallpaper/i.test(query)
+      ? `${query}${orientSuffix}`.trim()
+      : `${query} wallpaper${orientSuffix}`.trim();
+    const cacheKey = searchTerm.toLowerCase();
+    const prev = page > 1 ? pinterestBookmarkCache.get(`${cacheKey}|${page - 1}`) : undefined;
+    const options: Record<string, unknown> = {
+      query: searchTerm,
+      scope: 'pins',
+      page_size: Math.min(Math.max(perPage + 10, 28), 50),
+    };
+    if (prev) options.bookmarks = [prev.bookmark];
+    const sourceUrl = `/search/pins/?q=${encodeURIComponent(searchTerm)}`;
+    const endpoint = `https://www.pinterest.com/resource/BaseSearchResource/get/?source_url=${encodeURIComponent(
+      sourceUrl
+    )}&data=${encodeURIComponent(JSON.stringify({ options, context: {} }))}`;
+    const resp = await fetchWithTimeout(
+      endpoint,
+      {
+        headers: {
+          'User-Agent': PINTEREST_UA,
+          Accept: 'application/json, text/javascript, */*; q=0.01',
+          'Accept-Language': 'en-US,en;q=0.9',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': csrfToken,
+          'X-Pinterest-AppState': 'active',
+          'X-Pinterest-PWS-Handler': 'www/search/[scope].js',
+          Referer: `https://www.pinterest.com${sourceUrl}`,
+          Cookie: cookieStr,
+        },
+      },
+      3800
+    );
+    if (!resp.ok) {
+      if (resp.status === 401 || resp.status === 403 || resp.status === 429) {
+        pinterestGuestSession = null;
+      }
+      return [];
+    }
+    const json: any = await resp.json();
+    const nextBookmark = json?.resource_response?.bookmark;
+    if (typeof nextBookmark === 'string' && nextBookmark.length > 0 && !nextBookmark.includes('-end-')) {
+      pinterestBookmarkCache.set(`${cacheKey}|${page}`, { bookmark: nextBookmark, ts: Date.now() });
+    }
+    const results = json?.resource_response?.data?.results;
+    if (!Array.isArray(results)) return [];
+    const items: UnifiedWallpaperResponseItem[] = [];
+    for (const rawPin of results) {
+      const normalized = normalizeLivePinterestPin(rawPin, category, query);
+      if (normalized) items.push(normalized);
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchPinterestHtmlFallback(
+  query: string,
+  category: string,
+  orientationParam: string
+): Promise<UnifiedWallpaperResponseItem[]> {
+  try {
+    const orientSuffix =
+      orientationParam === 'portrait' ? ' phone' : orientationParam === 'landscape' ? ' desktop' : '';
+    const searchTerm = /wallpaper/i.test(query)
+      ? `${query}${orientSuffix}`.trim()
+      : `${query} wallpaper${orientSuffix}`.trim();
+    const resp = await fetchWithTimeout(
+      `https://www.pinterest.com/search/pins/?q=${encodeURIComponent(searchTerm)}`,
+      {
+        headers: {
+          'User-Agent': PINTEREST_UA,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+          Referer: 'https://www.pinterest.com/',
+        },
+      },
+      3800
+    );
+    if (!resp.ok) return [];
+    const html = await resp.text();
+    const items: UnifiedWallpaperResponseItem[] = [];
+    const seen = new Set<string>();
+    const scriptMatches = html.matchAll(
+      /<script[^>]+id=["'](?:__PWS_DATA__|__PWS_INITIAL_PROPS__)["'][^>]*>([\s\S]*?)<\/script>/gi
+    );
+    const collect = (node: unknown, depth = 0) => {
+      if (!node || depth > 12 || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const el of node) collect(el, depth + 1);
+        return;
+      }
+      const obj = node as Record<string, unknown>;
+      if (obj.images && typeof obj.images === 'object' && !obj.is_video && !obj.videos) {
+        const normalized = normalizeLivePinterestPin(obj, category, query);
+        if (normalized && !seen.has(normalized.url)) {
+          seen.add(normalized.url);
+          items.push(normalized);
+        }
+      }
+      for (const val of Object.values(obj)) {
+        if (val && typeof val === 'object') collect(val, depth + 1);
+      }
+    };
+    for (const m of scriptMatches) {
+      try {
+        collect(JSON.parse(m[1]));
+      } catch {
+        // Ignore malformed script block
+      }
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
 function isWallhavenIntent(query: string, category: string): boolean {
   const text = `${query} ${category}`.toLowerCase();
   const keywords = [
@@ -805,10 +1035,16 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
     const fetchWallhaven = async (count: number) => {
       try {
+        if (Date.now() < wallhavenCooldownUntil) return [];
         const baseWQuery = effectiveScenicQuery;
         const wQuery = isDefaultBrowse
           ? `${baseWQuery.replace(/\bhorizon\b/gi, '').trim()} -game -logo`
           : baseWQuery;
+        const whCacheKey = `${wQuery.toLowerCase()}|${orientationParam}|${page}`;
+        const whCached = wallhavenQueryCache.get(whCacheKey);
+        if (whCached && Date.now() < whCached.expiresAt) {
+          return whCached.items.slice(0, count);
+        }
         const whKey = process.env.WALLHAVEN_API_KEY?.trim() || '';
         const keyParam = whKey ? `apikey=${encodeURIComponent(whKey)}&` : '';
         const ratioParam =
@@ -829,10 +1065,15 @@ export default async function handler(req: VercelReq, res: VercelRes) {
           },
           3200
         );
+        if (resp.status === 429) {
+          const retrySec = parseInt(resp.headers.get('retry-after') || '25', 10) || 25;
+          wallhavenCooldownUntil = Date.now() + Math.min(Math.max(retrySec, 10), 60) * 1000;
+          return [];
+        }
         if (!resp.ok) return [];
         const data: any = await resp.json();
         const items = data.data || [];
-        return items.slice(0, count).map((item: Record<string, unknown>) => {
+        const mapped = items.map((item: Record<string, unknown>) => {
           const width = Number(item.dimension_x) || 1920;
           const height = Number(item.dimension_y) || 1080;
           const orientation: 'landscape' | 'portrait' | 'square' =
@@ -869,6 +1110,14 @@ export default async function handler(req: VercelReq, res: VercelRes) {
             },
           };
         });
+        if (mapped.length > 0) {
+          if (wallhavenQueryCache.size > 120) {
+            const oldest = wallhavenQueryCache.keys().next().value;
+            if (oldest) wallhavenQueryCache.delete(oldest);
+          }
+          wallhavenQueryCache.set(whCacheKey, { items: mapped, expiresAt: Date.now() + 10 * 60 * 1000 });
+        }
+        return mapped.slice(0, count);
       } catch {
         return [];
       }
@@ -1061,19 +1310,49 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     };
 
     const fetchPinterest = async (count: number) => {
-      // RSS pins are portrait 1080x1920; never mix them into strict PC landscape queries
-      if (orientationParam === 'landscape' && sourceParam !== 'pinterest') {
+      // RSS pins are portrait 1080x1920; skip them on default PC landscape feeds.
+      // For specific searches (e.g. gojo, sukuna, car), run live BaseSearchResource so Vercel matches AI Studio!
+      if (orientationParam === 'landscape' && sourceParam !== 'pinterest' && !isSpecificSearch) {
         return [];
       }
-      const items = await fetchPinterestRssWallpapers(cleanedUserQuery, category, page, count, isSpecificSearch);
-      return items;
+      if (isSpecificSearch) {
+        const [livePins, rssPins] = await Promise.all([
+          fetchPinterestBaseSearch(cleanedUserQuery, category, orientationParam, page, count),
+          orientationParam === 'landscape'
+            ? Promise.resolve([])
+            : fetchPinterestRssWallpapers(cleanedUserQuery, category, page, count, true),
+        ]);
+        const merged: any[] = [];
+        const seen = new Set<string>();
+        const maxLen = Math.max(livePins.length, rssPins.length);
+        for (let i = 0; i < maxLen; i++) {
+          if (i < livePins.length && !seen.has(livePins[i].url)) {
+            seen.add(livePins[i].url);
+            // Live Pinterest BaseSearchResource pins match the user's exact query (even if title uses nickname/emoji like "Satoru")
+            merged.push({ ...livePins[i], _strictMatch: true });
+          }
+          if (i < rssPins.length && !seen.has(rssPins[i].url)) {
+            seen.add(rssPins[i].url);
+            merged.push(rssPins[i]);
+          }
+        }
+        if (merged.length === 0) {
+          const htmlPins = await fetchPinterestHtmlFallback(cleanedUserQuery, category, orientationParam);
+          return htmlPins.map((p) => ({ ...p, _strictMatch: true }));
+        }
+        return merged.slice(0, count);
+      }
+      return fetchPinterestRssWallpapers(cleanedUserQuery, category, page, count, false);
     };
 
     let collected: UnifiedWallpaperResponseItem[] = [];
     const sourcesUsed: string[] = [];
     const hasAdvancedPexelsFilter = Boolean((color && color !== 'all') || (size && size !== 'all'));
     const largeChunk = Math.max(20, Math.ceil(perPage * 0.65));
-    const pinChunk = orientationParam === 'landscape' ? 0 : Math.max(12, Math.ceil(perPage / 3));
+    const pinChunk =
+      orientationParam === 'landscape' && !isSpecificSearch
+        ? 0
+        : Math.max(16, Math.ceil(perPage / 2));
 
     if (sourceParam === 'pinterest') {
       const pin = await fetchPinterest(perPage);
