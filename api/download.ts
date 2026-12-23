@@ -178,8 +178,12 @@ export default async function handler(req: any, res: any) {
       filename = filename.replace(/\.[a-zA-Z0-9]+$/, '') + result.ext;
     }
 
+    const asciiFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
     res.setHeader('Content-Type', result.contentType);
-    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(filename)}`
+    );
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Type, Content-Length');

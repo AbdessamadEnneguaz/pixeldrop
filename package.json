@@ -11,6 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "cap:add": "npx cap add android",
+    "cap:assets": "npx @capacitor/assets generate --android --iconBackgroundColor #140e09 --iconBackgroundColorDark #140e09 --splashBackgroundColor #140e09 --splashBackgroundColorDark #140e09",
     "cap:sync": "npx cap sync android",
     "cap:open": "npx cap open android"
   },

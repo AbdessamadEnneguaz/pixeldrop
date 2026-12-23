@@ -60,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       id="main-navigation-header"
       className="sticky top-0 z-40 w-full border-b border-[#c9b086]/80 dark:border-[#38281a] bg-[#f4ead5]/92 dark:bg-[#140e09]/92 backdrop-blur-md mobile-no-blur transition-colors duration-200 safe-top"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4 sm:gap-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-14 py-2 flex items-center justify-between gap-2 sm:gap-8">
         {/* Zone 1: Official Framed Brand Emblem & Single-Line Wordmark */}
         <button
           type="button"

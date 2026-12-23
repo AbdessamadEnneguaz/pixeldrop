@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { Wallpaper, DownloadResolution, DetectedDeviceType, DeviceMode } from '../types';
+import { isAndroidWebView } from './appRuntime';
 
 const MOBILE_MAX_DIMENSION = 1920; // Safe for all Android WallpaperManager / GPU textures & iOS Safari canvas limits
 
@@ -518,7 +519,54 @@ export async function cropBlobToExactSize(
 
 const activeDownloadKeys = new Map<string, number>();
 
-function triggerBlobSave(blob: Blob, filename: string): void {
+/**
+ * Saves a generated Blob reliably across desktop browsers, mobile browsers, and Android APK WebViews.
+ * Android System WebView ignores <a download href="blob:...">, so inside WebView/Capacitor we use
+ * native Web Share (Save to Gallery / Set Wallpaper) or fall back to a real HTTPS download URL.
+ */
+async function triggerBlobSave(
+  blob: Blob,
+  filename: string,
+  directHttpFallbackUrl?: string
+): Promise<'shared' | 'downloaded' | 'redirected' | 'cancelled'> {
+  if (isAndroidWebView()) {
+    const fileType = blob.type || (filename.toLowerCase().endsWith('.zip') ? 'application/zip' : 'image/jpeg');
+    try {
+      const file = new File([blob], filename, { type: fileType, lastModified: Date.now() });
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          title: filename,
+          files: [file],
+        });
+        return 'shared';
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return 'cancelled';
+      // Fall through to real HTTPS URL fallback below
+    }
+
+    if (directHttpFallbackUrl) {
+      const absoluteUrl = directHttpFallbackUrl.startsWith('http')
+        ? directHttpFallbackUrl
+        : `${window.location.origin}${directHttpFallbackUrl}`;
+      // Use direct navigation so Android WebView's DownloadListener / system browser receives a real HTTPS attachment URL
+      const extLink = document.createElement('a');
+      extLink.href = absoluteUrl;
+      extLink.target = '_blank';
+      extLink.rel = 'noopener noreferrer';
+      extLink.style.display = 'none';
+      document.body.appendChild(extLink);
+      extLink.click();
+      document.body.removeChild(extLink);
+      return 'redirected';
+    }
+  }
+
   const blobUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = blobUrl;
@@ -528,6 +576,7 @@ function triggerBlobSave(blob: Blob, filename: string): void {
   link.click();
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  return 'downloaded';
 }
 
 /**
@@ -607,6 +656,10 @@ export async function downloadWallpaperDirectly(
   const maxWParam = maxDimensionForProfile > 0 ? `&maxw=${maxDimensionForProfile}` : '';
   const proxyUrl = `/api/download?url=${encodeURIComponent(primaryUrl)}${fallbackParam}${mobileParam}${maxWParam}&filename=${encodeURIComponent(filename)}`;
 
+  const inAndroidApk = isAndroidWebView();
+  const absoluteProxyUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}${proxyUrl}` : proxyUrl;
+
   try {
     const response = await fetch(proxyUrl);
     if (response.ok) {
@@ -615,8 +668,14 @@ export async function downloadWallpaperDirectly(
         if (isScreenProfile && detectedScreen) {
           onProgress?.(`Cropping exact ${detectedScreen.label} JPEG...`);
           const cropped = await cropBlobToExactSize(rawBlob, detectedScreen.width, detectedScreen.height);
-          triggerBlobSave(cropped, filename);
-          onProgress?.(`Saved ${detectedScreen.label} wallpaper!`);
+          const outcome = await triggerBlobSave(cropped, filename, absoluteProxyUrl);
+          onProgress?.(
+            outcome === 'cancelled'
+              ? 'Save cancelled'
+              : outcome === 'redirected'
+              ? 'Opening download in browser...'
+              : `Saved ${detectedScreen.label} wallpaper!`
+          );
           return;
         }
 
@@ -627,9 +686,13 @@ export async function downloadWallpaperDirectly(
               : `Sizing ${resolution === 'qhd' ? '2K QHD' : '1080p Full HD'} JPEG...`
           );
           const safeBlob = await convertBlobToPhoneSafeJpeg(rawBlob, maxDimensionForProfile);
-          triggerBlobSave(safeBlob, filename);
+          const outcome = await triggerBlobSave(safeBlob, filename, absoluteProxyUrl);
           onProgress?.(
-            resolution === 'mobile'
+            outcome === 'cancelled'
+              ? 'Save cancelled'
+              : outcome === 'redirected'
+              ? 'Opening download in browser...'
+              : resolution === 'mobile'
               ? 'Saved Mobile HD wallpaper!'
               : resolution === 'fhd'
               ? 'Saved Full HD 1080p wallpaper!'
@@ -658,8 +721,14 @@ export async function downloadWallpaperDirectly(
           : 'image/jpeg';
 
         const safeBlob = new Blob([rawBlob], { type: finalType });
-        triggerBlobSave(safeBlob, filename);
-        onProgress?.('Download complete (Full 4K Quality)!');
+        const outcome = await triggerBlobSave(safeBlob, filename, absoluteProxyUrl);
+        onProgress?.(
+          outcome === 'cancelled'
+            ? 'Save cancelled'
+            : outcome === 'redirected'
+            ? 'Opening download in browser...'
+            : 'Download complete!'
+        );
         return;
       }
     } else {
@@ -669,16 +738,26 @@ export async function downloadWallpaperDirectly(
     console.warn('[Download Helper] Blob fetch failed, triggering proxy download stream:', fetchErr);
   }
 
-  // Fallback: Direct Proxy Link Trigger
-  onProgress?.('Starting download stream...');
+  // Fallback: Direct HTTPS Proxy Link Trigger (works in both browsers & Android WebView)
+  onProgress?.(inAndroidApk ? 'Opening direct download...' : 'Starting download stream...');
   const streamUrl =
     (shouldOptimizeJpeg || isScreenProfile) && fallbackUrl
       ? `/api/download?url=${encodeURIComponent(fallbackUrl)}${mobileParam}${maxWParam}&filename=${encodeURIComponent(filename)}`
       : proxyUrl;
 
+  const absoluteStreamUrl =
+    typeof window !== 'undefined' && !streamUrl.startsWith('http')
+      ? `${window.location.origin}${streamUrl}`
+      : streamUrl;
+
   const proxyLink = document.createElement('a');
-  proxyLink.href = streamUrl;
-  proxyLink.download = filename;
+  proxyLink.href = absoluteStreamUrl;
+  if (inAndroidApk) {
+    proxyLink.target = '_blank';
+    proxyLink.rel = 'noopener noreferrer';
+  } else {
+    proxyLink.download = filename;
+  }
   proxyLink.style.display = 'none';
   document.body.appendChild(proxyLink);
   proxyLink.click();
@@ -770,7 +849,7 @@ export async function downloadWallpaperPackZip(
 
   const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
   const filename = `PixelDrop-${slug}-${savedCount}-Pack-${detectedScreen.width}x${detectedScreen.height}.zip`;
-  triggerBlobSave(zipBlob, filename);
+  await triggerBlobSave(zipBlob, filename);
 
   return { savedCount, filename };
 }

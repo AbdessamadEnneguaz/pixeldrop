@@ -5,7 +5,6 @@ import {
   ExternalLink,
   Instagram,
   ShieldCheck,
-  Smartphone,
   X,
 } from 'lucide-react';
 import {
@@ -97,9 +96,13 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
         {/* Header */}
         <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-[#c9b086]/60 dark:border-[#3c2b1c]">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#8f341b]/15 dark:bg-[#d49a3a]/15 border border-[#8f341b]/35 dark:border-[#d49a3a]/40 flex items-center justify-center shrink-0">
-              <Smartphone className="w-5 h-5 text-[#8f341b] dark:text-[#d49a3a]" />
-            </div>
+            <img
+              src="/pwa-192x192.png"
+              alt="PixelDrop Android App icon"
+              width={44}
+              height={44}
+              className="w-11 h-11 rounded-xl object-cover border-2 border-[#8f341b]/40 dark:border-[#d49a3a]/60 shadow-sm shrink-0"
+            />
             <div>
               <h2 id="apk-download-modal-title" className="font-western-display text-lg font-bold leading-snug">
                 PixelDrop pour Android

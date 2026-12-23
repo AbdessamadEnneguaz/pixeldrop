@@ -38,6 +38,7 @@ import {
 } from '../utils/downloadHelper';
 import { fetchAggregatedWallpapers } from '../services/multiApiAggregator';
 import { MONETAG_DIRECT_LINK, isSponsorUnlocked, markSponsorUnlocked } from '../utils/monetagSponsor';
+import { isAndroidWebView } from '../utils/appRuntime';
 import {
   getResolutionTier,
   sanitizeWallpaperTitle,
@@ -587,7 +588,24 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
         }
       }
 
-      // 3. Direct Native Download of verified <= 1920px JPEG file (single trigger only)
+      // 3. Inside Android APK WebView, <a download href="blob:..."> is silently ignored — open real HTTPS proxy URL
+      if (isAndroidWebView()) {
+        setPhoneActionFeedback('Opening direct download...');
+        const absoluteProxyUrl = `${window.location.origin}${proxyUrl}`;
+        const extLink = document.createElement('a');
+        extLink.href = absoluteProxyUrl;
+        extLink.target = '_blank';
+        extLink.rel = 'noopener noreferrer';
+        extLink.style.display = 'none';
+        document.body.appendChild(extLink);
+        extLink.click();
+        document.body.removeChild(extLink);
+        setPhoneActionFeedback('Download started! Open Gallery → "Set as Wallpaper"');
+        setTimeout(() => setPhoneActionFeedback(null), 5000);
+        return;
+      }
+
+      // Direct Native Download of verified <= 1920px JPEG file on standard browsers
       setPhoneActionFeedback('Saving phone-ready HD JPEG to Gallery...');
       const blobUrl = URL.createObjectURL(phoneFile);
       const link = document.createElement('a');
@@ -740,16 +758,16 @@ exit
         className="w-full max-w-5xl my-auto bg-[#f8efe0] dark:bg-[#1a120b] border border-[#c9b086] dark:border-[#38281a] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[#24160b] dark:text-[#f5ead6] relative max-h-[94vh] max-h-[94dvh] gpu-layer"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-[#c9b086]/80 dark:border-[#38281a] bg-[#f4ead5] dark:bg-[#140e09] select-none">
+        {/* Modal Header (wraps cleanly on narrow Android APK screens with zero horizontal overflow) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 py-2.5 sm:py-3.5 border-b border-[#c9b086]/80 dark:border-[#38281a] bg-[#f4ead5] dark:bg-[#140e09] select-none">
           {/* PixelDrop Creator Info (No External Archive Links) */}
-          <div className="flex items-center gap-3 min-w-0 pr-2">
-            <div className="w-9 h-9 rounded-lg bg-[#e8d6b6] dark:bg-[#261b12] text-[#8f341b] dark:text-[#d49a3a] font-bold flex items-center justify-center text-sm shrink-0 border-2 border-[#c9b086] dark:border-[#3c2b1c]">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 basis-[180px]">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#e8d6b6] dark:bg-[#261b12] text-[#8f341b] dark:text-[#d49a3a] font-bold flex items-center justify-center text-sm shrink-0 border-2 border-[#c9b086] dark:border-[#3c2b1c]">
               {authorInitial}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-sm text-[#24160b] dark:text-[#f5ead6] truncate">
+                <span className="font-semibold text-xs sm:text-sm text-[#24160b] dark:text-[#f5ead6] truncate">
                   {safeAuthorName}
                 </span>
                 <span className="hidden sm:inline text-[11px] font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
@@ -763,7 +781,7 @@ exit
           </div>
 
           {/* Right Header Actions */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto justify-end">
             {/* Download HD Framed Split Button */}
             <div className="relative flex items-center">
               <div className="inline-flex rounded-lg border-2 border-[#6e2410] dark:border-[#f3d8a8]/60 shadow-sm overflow-hidden">
@@ -772,14 +790,14 @@ exit
                   type="button"
                   onClick={() => handleDownload(selectedResolution)}
                   disabled={downloadingRes !== null}
-                  className="western-btn-frame px-3.5 sm:px-4 py-2 bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs sm:text-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="western-btn-frame px-2.5 sm:px-4 py-1.5 sm:py-2 bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
                 >
                   {downloadingRes ? (
                     <span className="animate-spin">◷</span>
                   ) : (
                     <Download className="w-4 h-4 stroke-[2.3]" />
                   )}
-                  <span>{resolutionLabelMap[selectedResolution]}</span>
+                  <span className="max-w-[140px] sm:max-w-none truncate">{resolutionLabelMap[selectedResolution]}</span>
                 </button>
                 <button
                   type="button"
@@ -1069,7 +1087,7 @@ exit
                     setImageLoaded(true);
                   }
                 }}
-                className={`max-h-[58vh] w-auto max-w-full rounded-lg object-contain shadow-md relative z-10 transition-opacity duration-200 ${
+                className={`max-h-[48dvh] sm:max-h-[58vh] w-auto max-w-full rounded-lg object-contain shadow-md relative z-10 transition-opacity duration-200 ${
                   imageLoaded ? 'opacity-100' : 'opacity-0'
                 }`}
               />

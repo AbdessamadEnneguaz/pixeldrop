@@ -20,6 +20,7 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,
+    adjustMarginsForEdgeToEdge: 'force',
   },
   plugins: {
     SplashScreen: {

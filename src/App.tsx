@@ -511,7 +511,7 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen relative ${
+      className={`min-h-screen min-h-dvh w-full max-w-full overflow-x-clip relative ${
         isDark ? 'bg-[#140e09] text-[#f5ead6]' : 'bg-[#efe3c9] text-[#24160b]'
       } flex flex-col font-['Plus_Jakarta_Sans',sans-serif] selection:bg-[#8f341b]/25 transition-colors`}
     >
@@ -560,7 +560,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4 relative z-10">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-4 space-y-4 relative z-10">
         {/* Wallpapers Discovery View */}
         {activeTab === 'wallpapers' && (
           <>

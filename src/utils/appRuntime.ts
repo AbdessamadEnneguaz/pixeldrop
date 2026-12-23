@@ -93,6 +93,17 @@ export function isInsideApp(): boolean {
   return isCapacitorNative() || isStandalonePWA();
 }
 
+/**
+ * Detects Android System WebView / Capacitor APK shell where <a download href="blob:...">
+ * is silently ignored by the WebView engine.
+ */
+export function isAndroidWebView(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  if (isCapacitorNative()) return true;
+  const ua = navigator.userAgent || '';
+  return /Android/i.test(ua) && (/;\s*wv\)/i.test(ua) || /Version\/\d/i.test(ua));
+}
+
 export function isIOSDevice(): boolean {
   if (typeof window === 'undefined') return false;
   return /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());

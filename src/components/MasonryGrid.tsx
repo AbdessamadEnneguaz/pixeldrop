@@ -297,7 +297,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="Scroll back to top"
           title="Back to top"
-          className="western-btn-frame fixed bottom-5 right-5 z-30 px-3.5 py-2.5 rounded-xl bg-[#f8efe0]/95 hover:bg-[#fffaf0] dark:bg-[#1d150e]/95 dark:hover:bg-[#2a1e14] text-[#24160b] dark:text-[#f5ead6] border-2 border-[#8f341b] dark:border-[#d49a3a] shadow-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+          className="western-btn-frame fixed safe-bottom-float right-4 sm:right-5 z-30 px-3.5 py-2.5 rounded-xl bg-[#f8efe0]/95 hover:bg-[#fffaf0] dark:bg-[#1d150e]/95 dark:hover:bg-[#2a1e14] text-[#24160b] dark:text-[#f5ead6] border-2 border-[#8f341b] dark:border-[#d49a3a] shadow-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
         >
           <ArrowUp className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
           <span>Top</span>
