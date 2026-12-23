@@ -1,0 +1,55 @@
+{
+  "id": "/",
+  "name": "PixelDrop",
+  "short_name": "PixelDrop",
+  "description": "Free 4K & Ultra HD wallpapers for mobile and PC. Curated dark AMOLED, anime, cars, nature, and aesthetic backgrounds.",
+  "start_url": "/?orientation=portrait",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#140e09",
+  "theme_color": "#140e09",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["photo", "lifestyle", "personalization"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Mobile Wallpapers",
+      "short_name": "Mobile",
+      "url": "/?orientation=portrait",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Dark AMOLED",
+      "short_name": "AMOLED",
+      "url": "/wallpapers/amoled-dark",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Saved Wallpapers",
+      "short_name": "Saved",
+      "url": "/?tab=favorites",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

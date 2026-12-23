@@ -3,6 +3,7 @@ import { Heart } from 'lucide-react';
 import { CowboyHatIcon } from './WesternMotifs';
 import { WallpaperCategory } from '../types';
 import brandCrestIcon from '../assets/images/pixeldrop_brand_icon_1796327422864.jpg';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
   activeTab: 'wallpapers' | 'favorites';
@@ -146,8 +147,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </nav>
 
-        {/* Zone 3: Single Primary Action */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: In-app PWA install + Primary Saved Action */}
+        <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton />
           <button
             id="nav-tab-favorites"
             type="button"

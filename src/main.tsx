@@ -14,8 +14,9 @@ if (typeof window !== 'undefined') {
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    // Dedicated PWA worker (/pwa-sw.js); Monetag's /sw.js remains preserved in /public/sw.js
     navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
+      .register('/pwa-sw.js', { scope: '/' })
       .catch(() => {
         // Ignore service worker registration errors in restricted sandboxes
       });

@@ -1,26 +1,32 @@
 {
-  "name": "PixelDrop — 4K Frontier Wallpapers",
+  "id": "/",
+  "name": "PixelDrop",
   "short_name": "PixelDrop",
-  "description": "Free 4K & Ultra HD wallpapers for Desktop and Mobile.",
-  "start_url": "/",
+  "description": "Free 4K & Ultra HD wallpapers for mobile and PC. Curated dark AMOLED, anime, cars, nature, and aesthetic backgrounds.",
+  "start_url": "/?orientation=portrait",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#efe3c9",
-  "theme_color": "#8f341b",
+  "orientation": "portrait",
+  "background_color": "#140e09",
+  "theme_color": "#140e09",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/icon-512.jpg",
+      "src": "/pwa-512x512.png",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/apple-touch-icon.jpg",
+      "src": "/pwa-maskable-512x512.png",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

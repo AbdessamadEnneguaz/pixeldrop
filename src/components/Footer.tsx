@@ -2,6 +2,8 @@ import React from 'react';
 import { WallpaperCategory } from '../types';
 import { SEO_COLLECTIONS, SeoCollection } from '../data/collections';
 import { CowboyHatIcon, FrontierMapDivider } from './WesternMotifs';
+import { CheckCircle2, Instagram, Smartphone } from 'lucide-react';
+import { INSTAGRAM_HANDLE, INSTAGRAM_URL, isInsideApp } from '../utils/appRuntime';
 
 export type LegalTab = 'privacy' | 'terms' | 'dmca' | 'contact';
 
@@ -10,6 +12,7 @@ interface FooterProps {
   onSelectCollection?: (collection: SeoCollection) => void;
   onOpenFavorites?: () => void;
   onOpenLegal?: (tab: LegalTab) => void;
+  onOpenApkModal?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -17,8 +20,10 @@ export const Footer: React.FC<FooterProps> = ({
   onSelectCollection,
   onOpenFavorites,
   onOpenLegal,
+  onOpenApkModal,
 }) => {
   const currentYear = new Date().getFullYear();
+  const alreadyInstalled = isInsideApp();
 
   const handleLegalClick = (tab: LegalTab, fallbackHref: string) => {
     if (onOpenLegal) {
@@ -51,6 +56,15 @@ export const Footer: React.FC<FooterProps> = ({
             <div className="text-[11px] font-western-mono text-[#8f341b] dark:text-[#d49a3a]">
               Ultra HD 4K · Desktop &amp; Mobile · Free Personal Use
             </div>
+            <a
+              href={INSTAGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8f341b] dark:text-[#d49a3a] hover:underline"
+            >
+              <Instagram className="w-3.5 h-3.5" />
+              <span>{INSTAGRAM_HANDLE}</span>
+            </a>
           </div>
 
           {/* Col 2: Popular Categories */}
@@ -123,6 +137,23 @@ export const Footer: React.FC<FooterProps> = ({
                 >
                   Contact &amp; Submit
                 </button>
+              </li>
+              <li>
+                {alreadyInstalled ? (
+                  <span className="inline-flex items-center gap-1.5 text-[#8f341b] dark:text-[#d49a3a] font-semibold">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Version installée</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onOpenApkModal?.()}
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#8f341b] dark:text-[#d49a3a] hover:underline transition-colors cursor-pointer"
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Télécharger APK Android</span>
+                  </button>
+                )}
               </li>
             </ul>
           </div>

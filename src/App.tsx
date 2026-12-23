@@ -34,6 +34,10 @@ import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { PrivacyAdSenseModal } from './components/PrivacyAdSenseModal';
 import { NextjsInstructionsModal } from './components/NextjsInstructionsModal';
 import { TopAdBanner } from './components/TopAdBanner';
+import { FloatingApkBadge } from './components/FloatingApkBadge';
+import { ApkDownloadModal } from './components/ApkDownloadModal';
+import { AppUpdateModal } from './components/AppUpdateModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import oldMapBg from './assets/images/western_old_map_bg_1796144798754.jpg';
 import { Heart, Search, X } from 'lucide-react';
 
@@ -164,6 +168,7 @@ export default function App() {
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'terms' | 'dmca' | 'contact'>('terms');
   const [isNextjsModalOpen, setIsNextjsModalOpen] = useState(false);
+  const [isApkModalOpen, setIsApkModalOpen] = useState(false);
 
   // Favorites state with local storage persistence
   const [favorites, setFavorites] = useState<string[]>(() => {
@@ -794,6 +799,7 @@ export default function App() {
           setLegalModalTab(tab);
           setIsPrivacyModalOpen(true);
         }}
+        onOpenApkModal={() => setIsApkModalOpen(true)}
       />
 
       {/* 4K Wallpaper Modal */}
@@ -835,6 +841,21 @@ export default function App() {
         isOpen={isNextjsModalOpen}
         onClose={() => setIsNextjsModalOpen(false)}
       />
+
+      {/* Discreet Floating APK Download Badge (hidden when running inside APK / installed PWA) */}
+      <FloatingApkBadge onOpen={() => setIsApkModalOpen(true)} />
+
+      {/* APK Download Confirmation Modal with 7s Countdown + Configurable Sponsor Slot */}
+      <ApkDownloadModal
+        isOpen={isApkModalOpen}
+        onClose={() => setIsApkModalOpen(false)}
+      />
+
+      {/* Remote version.json Update Check Modal */}
+      <AppUpdateModal />
+
+      {/* Offline Connectivity Indicator */}
+      <OfflineIndicator />
     </div>
   );
 }
