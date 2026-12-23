@@ -133,8 +133,10 @@ export const AppUpdateModal: React.FC = () => {
           <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <a
               href={updateInfo.apkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              download="pixeldrop.apk"
+              {...(updateInfo.apkUrl.startsWith('http')
+                ? { target: '_blank', rel: 'noopener noreferrer' }
+                : {})}
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] border-2 border-[#6e2410] dark:border-[#f3d8a8]/60 text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <Download className="w-4 h-4" />

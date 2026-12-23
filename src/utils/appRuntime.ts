@@ -1,6 +1,5 @@
 export const DEFAULT_APP_VERSION = '1.0.0';
-export const DEFAULT_APK_URL =
-  'https://github.com/AbdessamadEnneguaz/pixeldrop/releases/latest/download/pixeldrop.apk';
+export const DEFAULT_APK_URL = '/pixeldrop.apk';
 export const INSTAGRAM_HANDLE = '@pixeldrop.wallpapers';
 export const INSTAGRAM_URL = 'https://www.instagram.com/pixeldrop.wallpapers/';
 export const DEFAULT_MONETAG_DIRECT_LINK = 'https://uplcm.com/4/12452820';
@@ -135,8 +134,9 @@ export function sanitizeManifest(raw: unknown): AppVersionManifest | null {
   const apkUrl = typeof obj.apkUrl === 'string' ? obj.apkUrl.trim() : '';
   if (!version || !apkUrl) return null;
 
-  // Enforce HTTPS or relative safe URL
-  if (!apkUrl.startsWith('https://') && !apkUrl.startsWith('http://')) {
+  // Enforce HTTPS, HTTP, or safe same-origin relative path (e.g. /pixeldrop.apk)
+  const isSafeRelative = apkUrl.startsWith('/') && !apkUrl.startsWith('//');
+  if (!isSafeRelative && !apkUrl.startsWith('https://') && !apkUrl.startsWith('http://')) {
     return null;
   }
 

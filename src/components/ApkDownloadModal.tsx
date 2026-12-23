@@ -105,7 +105,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
                 PixelDrop pour Android
               </h2>
               <p className="mt-0.5 text-xs font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
-                APK officiel · v{appVersion} · GitHub Releases
+                APK officiel · v{appVersion} · 9,9 Mo
               </p>
             </div>
           </div>
@@ -258,7 +258,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
               <div className="flex items-start gap-2 text-[11px] text-[#5e432c] dark:text-[#b59d7d] leading-relaxed">
                 <ShieldCheck className="w-4 h-4 text-[#8f341b] dark:text-[#d49a3a] shrink-0 mt-0.5" />
                 <span>
-                  Fichier hébergé sur GitHub Releases officiel. Aucun pop-under, aucun compte requis.
+                  Téléchargement direct depuis PixelDrop (fichier vérifié). Aucun pop-under, aucun compte requis.
                 </span>
               </div>
             </>

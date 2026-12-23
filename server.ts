@@ -995,6 +995,14 @@ async function startServer() {
     res.sendFile(path.join(process.cwd(), 'public', 'sw.js'));
   });
 
+  // Direct Android APK download with correct MIME & attachment headers
+  app.get('/pixeldrop.apk', (_req, res) => {
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="pixeldrop.apk"');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(path.join(process.cwd(), 'public', 'pixeldrop.apk'));
+  });
+
   // Serve public/ icons and manifest explicitly with accurate MIME types
   app.use(express.static(path.join(process.cwd(), 'public')));
 

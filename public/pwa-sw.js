@@ -75,9 +75,14 @@ self.addEventListener('fetch', (event) => {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (BYPASS_HOSTS.some((host) => url.hostname.endsWith(host))) return;
 
-  // Never cache dynamic wallpaper API responses or version manifest
+  // Never cache dynamic wallpaper API responses, version manifest, or binary APK downloads
   if (url.origin === self.location.origin) {
-    if (url.pathname.startsWith('/api/') || url.pathname === '/version.json' || url.pathname === '/sw.js') {
+    if (
+      url.pathname.startsWith('/api/') ||
+      url.pathname === '/version.json' ||
+      url.pathname === '/sw.js' ||
+      url.pathname.endsWith('.apk')
+    ) {
       return;
     }
   }

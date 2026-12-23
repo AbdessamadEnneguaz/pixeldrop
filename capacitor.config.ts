@@ -1,9 +1,10 @@
+import type { CapacitorConfig } from '@capacitor/cli';
+
 /**
  * PixelDrop Capacitor Configuration
  * Points the Android WebView shell directly to the live Vercel portrait deployment.
- * Zero external imports so TypeScript checks pass even before installing @capacitor/cli locally.
  */
-const config = {
+const config: CapacitorConfig = {
   appId: 'com.pixeldrop.wallpapers',
   appName: 'PixelDrop',
   webDir: 'dist',

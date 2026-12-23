@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "apkUrl": "https://github.com/AbdessamadEnneguaz/pixeldrop/releases/latest/download/pixeldrop.apk",
+  "apkUrl": "/pixeldrop.apk",
   "changelog": [
     "Lancement initial de l'application PixelDrop Android & PWA",
     "Mode sombre optimisé pour écrans AMOLED et navigation fluide en portrait",
