@@ -250,7 +250,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
               <WallpaperCard
                 key={wallpaper.id}
                 wallpaper={wallpaper}
-                priority={globalIndex < 8}
+                priority={globalIndex < 16}
                 strictOrientation={strictOrientation}
                 isFavorite={favorites.includes(wallpaper.id)}
                 onSelect={onSelect}

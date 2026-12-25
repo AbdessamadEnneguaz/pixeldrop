@@ -39,7 +39,7 @@ jobs:
             npm install
           fi
 
-      - name: Extract release version from tag
+      - name: Extract release version & compute versionCode
         id: meta
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
@@ -47,20 +47,31 @@ jobs:
           else
             VERSION=$(node -p "require('./public/version.json').version")
           fi
+          VERSION_CODE=$(node -e "
+            const parts = String('${VERSION}').replace(/^v/i, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+            const major = parts[0] || 0;
+            const minor = parts[1] || 0;
+            const patch = parts[2] || 0;
+            console.log(Math.max(1, major * 10000 + minor * 100 + patch));
+          ")
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Building PixelDrop APK v${VERSION}"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Building PixelDrop APK v${VERSION} (versionCode=${VERSION_CODE})"
 
-      - name: Build web bundle (dist)
+      - name: Build web bundle (dist) and strip Node server files
         env:
           VITE_APP_VERSION: ${{ steps.meta.outputs.version }}
           VITE_APK_DOWNLOAD_URL: https://github.com/AbdessamadEnneguaz/pixeldrop/releases/latest/download/pixeldrop.apk
-        run: npm run build
+        run: |
+          npm run build
+          rm -f dist/server.cjs dist/server.cjs.map dist/pixeldrop.apk
 
-      - name: Install Capacitor 7 packages (if not already in package.json)
+      - name: Install Capacitor 7 & Assets generator (if missing)
         run: |
           if [ ! -d "node_modules/@capacitor/core" ]; then
             npm install --no-save @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
           fi
+          npm install --no-save @capacitor/assets
 
       - name: Initialize & sync Capacitor Android project
         run: |
@@ -69,7 +80,62 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure optional release signing keystore
+      - name: Generate real PixelDrop app icons & splash screens from resources/
+        run: |
+          # Remove Capacitor template vector foregrounds so Android 8+ uses our PNG adaptive icon
+          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+          rm -f android/app/src/main/res/drawable-anydpi-v24/ic_launcher_foreground.xml
+
+          npx @capacitor/assets generate --android \
+            --iconBackgroundColor '#140e09' \
+            --iconBackgroundColorDark '#140e09' \
+            --splashBackgroundColor '#140e09' \
+            --splashBackgroundColorDark '#140e09'
+
+          # Safety check: verify adaptive icon XML & PNG sizes were actually generated from resources/
+          echo "=== Generated launcher icons ==="
+          ls -lh android/app/src/main/res/mipmap-xxxhdpi/ || ls -lh android/app/src/main/res/mipmap-xxxhdpi-v4/ || true
+          cat android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml || true
+          ICON_FILE="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
+          if [ -f "$ICON_FILE" ]; then
+            ICON_SIZE=$(wc -c < "$ICON_FILE")
+            echo "xxxhdpi ic_launcher.png size: ${ICON_SIZE} bytes"
+            if [ "$ICON_SIZE" -lt 12000 ]; then
+              echo "ERROR: ic_launcher.png looks like the default Capacitor placeholder icon!"
+              exit 1
+            fi
+          fi
+
+      - name: Patch AndroidManifest.xml (permissions & WebView hardware acceleration) & Gradle version
+        run: |
+          node -e "
+            const fs = require('fs');
+            // 1. Ensure ACCESS_NETWORK_STATE + hardwareAccelerated in AndroidManifest.xml
+            const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+            let manifest = fs.readFileSync(manifestPath, 'utf8');
+            if (!manifest.includes('android.permission.ACCESS_NETWORK_STATE')) {
+              manifest = manifest.replace(
+                '<uses-permission android:name=\"android.permission.INTERNET\" />',
+                '<uses-permission android:name=\"android.permission.INTERNET\" />\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />'
+              );
+            }
+            if (!manifest.includes('android:hardwareAccelerated=')) {
+              manifest = manifest.replace(
+                '<application',
+                '<application\n        android:hardwareAccelerated=\"true\"'
+              );
+            }
+            fs.writeFileSync(manifestPath, manifest);
+
+            // 2. Sync versionCode & versionName in android/app/build.gradle
+            const gradlePath = 'android/app/build.gradle';
+            let gradle = fs.readFileSync(gradlePath, 'utf8');
+            gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode ${{ steps.meta.outputs.version_code }}');
+            gradle = gradle.replace(/versionName\s+\"[^\"]*\"/, 'versionName \"${{ steps.meta.outputs.version }}\"');
+            fs.writeFileSync(gradlePath, gradle);
+          "
+
+      - name: Configure release signing keystore (uses GitHub Secrets, or generates a release keystore)
         id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -79,48 +145,79 @@ jobs:
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/pixeldrop-release.jks
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-            cat >> android/app/build.gradle <<'EOF'
+            echo "KS_PASS=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KS_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASS=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "using_secret_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "Using persistent repository release keystore."
+          else
+            echo "::warning::Release keystore secrets not set. Generating a temporary RSA-2048 release keystore so the APK is non-debuggable and installable. Add ANDROID_KEYSTORE_* secrets for seamless in-place updates across future releases."
+            TEMP_PASS="pixeldropRelease2026"
+            keytool -genkeypair -v \
+              -keystore android/app/pixeldrop-release.jks \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias pixeldrop \
+              -storepass "$TEMP_PASS" \
+              -keypass "$TEMP_PASS" \
+              -dname "CN=PixelDrop, OU=Mobile, O=PixelDrop Studio, L=Casablanca, S=MA, C=MA"
+            echo "KS_PASS=$TEMP_PASS" >> "$GITHUB_ENV"
+            echo "KS_ALIAS=pixeldrop" >> "$GITHUB_ENV"
+            echo "KEY_PASS=$TEMP_PASS" >> "$GITHUB_ENV"
+            echo "using_secret_keystore=false" >> "$GITHUB_OUTPUT"
+          fi
 
+          # Apply clean release signing config without creating a malformed duplicate android {} block
+          cat > android/app/signing.gradle <<'EOF'
           android {
               signingConfigs {
                   release {
                       storeFile file("pixeldrop-release.jks")
-                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                      storePassword System.getenv("KS_PASS")
+                      keyAlias System.getenv("KS_ALIAS")
+                      keyPassword System.getenv("KEY_PASS")
+                      enableV1Signing true
+                      enableV2Signing true
+                      enableV3Signing true
                   }
               }
               buildTypes {
                   release {
                       signingConfig signingConfigs.release
+                      debuggable false
                       minifyEnabled false
+                      shrinkResources false
                   }
               }
           }
           EOF
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-          fi
 
-      - name: Build Android APK
+          node -e "
+            const fs = require('fs');
+            const p = 'android/app/build.gradle';
+            const content = fs.readFileSync(p, 'utf8');
+            if (!content.includes(\"apply from: 'signing.gradle'\")) {
+              fs.writeFileSync(p, content + \"\napply from: 'signing.gradle'\n\");
+            }
+          "
+
+      - name: Build signed release Android APK
         working-directory: android
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-            ./gradlew assembleRelease --no-daemon
-            cp app/build/outputs/apk/release/app-release.apk ../pixeldrop.apk
-          else
-            ./gradlew assembleDebug --no-daemon
-            cp app/build/outputs/apk/debug/app-debug.apk ../pixeldrop.apk
-          fi
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../pixeldrop.apk
 
-      - name: Verify APK artifact
-        run: ls -lh pixeldrop.apk
+      - name: Align & verify APK signature and icon integrity
+        run: |
+          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -n 1)
+          echo "Using build-tools: $BUILD_TOOLS_DIR"
+          "$BUILD_TOOLS_DIR/zipalign" -c -v 4 pixeldrop.apk | tail -n 5
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs pixeldrop.apk
+          "$BUILD_TOOLS_DIR/aapt2" dump badging pixeldrop.apk | head -n 20 || true
+          ls -lh pixeldrop.apk
 
       - name: Upload APK artifact (available on manual runs too)
         uses: actions/upload-artifact@v4

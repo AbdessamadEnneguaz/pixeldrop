@@ -108,16 +108,32 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
   const modalCandidates = React.useMemo(() => {
     if (!wallpaper) return [];
     const primaryFull = wallpaper.fullUrl || wallpaper.url || wallpaper.rawSrc?.large2x;
-    const primaryThumb = wallpaper.thumbUrl || wallpaper.rawSrc?.large || wallpaper.imageUrl || wallpaper.rawSrc?.medium;
+    const primaryThumb = wallpaper.rawSrc?.large || wallpaper.thumbUrl || wallpaper.imageUrl || wallpaper.rawSrc?.medium;
     const ordered: string[] = [];
+    const preferFastPreview = isAndroidWebView() || isMobileDevice();
 
-    if (primaryFull && primaryFull.startsWith('http')) {
-      ordered.push(primaryFull);
-      ordered.push(`/api/image-proxy?url=${encodeURIComponent(primaryFull)}`);
+    const first = preferFastPreview ? primaryThumb : primaryFull;
+    const second = preferFastPreview ? primaryFull : primaryThumb;
+
+    if (first && first.startsWith('http')) {
+      const proxied = `/api/image-proxy?url=${encodeURIComponent(first)}`;
+      if (first.includes('pixabay.com/get/')) {
+        ordered.push(proxied);
+        ordered.push(first);
+      } else {
+        ordered.push(first);
+        ordered.push(proxied);
+      }
     }
-    if (primaryThumb && primaryThumb.startsWith('http') && primaryThumb !== primaryFull) {
-      ordered.push(primaryThumb);
-      ordered.push(`/api/image-proxy?url=${encodeURIComponent(primaryThumb)}`);
+    if (second && second.startsWith('http') && second !== first) {
+      const proxied = `/api/image-proxy?url=${encodeURIComponent(second)}`;
+      if (second.includes('pixabay.com/get/')) {
+        ordered.push(proxied);
+        ordered.push(second);
+      } else {
+        ordered.push(second);
+        ordered.push(proxied);
+      }
     }
 
     return Array.from(new Set(ordered));

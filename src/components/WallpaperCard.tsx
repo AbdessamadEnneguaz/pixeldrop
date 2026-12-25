@@ -30,12 +30,13 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
   onImageDead,
   onOrientationMismatch,
 }) => {
-  // Ordered candidates: 1 fast direct thumbnail, immediate server proxy fallback (recovers blocked/hotlink CDNs in 1 hop), then alternate sizes
+  // Ordered candidates: 1 fast direct thumbnail, immediate server proxy fallback (recovers blocked/hotlink/rate-limited CDNs like pixabay.com/get/ & i.pinimg.com in 1 hop), then alternate sizes
   const candidateSources = useMemo(() => {
     const raw = [
       wallpaper?.rawSrc?.medium,
       wallpaper?.thumbUrl,
       wallpaper?.rawSrc?.large,
+      wallpaper?.rawSrc?.small,
       wallpaper?.imageUrl,
       wallpaper?.url,
     ].filter((u): u is string => Boolean(u && typeof u === 'string' && u.startsWith('http')));
@@ -43,19 +44,21 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     const deduped = Array.from(new Set(raw));
     if (deduped.length === 0) return [];
 
-    const primaryThumb = deduped[0];
-    const secondaryThumb = deduped[1];
-    const ordered: string[] = [
-      primaryThumb,
-      `/api/image-proxy?url=${encodeURIComponent(primaryThumb)}`,
-    ];
-
-    if (secondaryThumb && secondaryThumb !== primaryThumb) {
-      ordered.push(secondaryThumb);
-      ordered.push(`/api/image-proxy?url=${encodeURIComponent(secondaryThumb)}`);
+    const ordered: string[] = [];
+    for (const url of deduped.slice(0, 3)) {
+      const isPixabayTemp = url.includes('pixabay.com/get/');
+      const proxied = `/api/image-proxy?url=${encodeURIComponent(url)}`;
+      if (isPixabayTemp) {
+        // pixabay.com/get/ often returns 0-byte or 429 directly in mobile WebViews; prefer server proxy first
+        ordered.push(proxied);
+        ordered.push(url);
+      } else {
+        ordered.push(url);
+        ordered.push(proxied);
+      }
     }
 
-    if (wallpaper?.url && wallpaper.url.startsWith('http') && wallpaper.url !== primaryThumb && wallpaper.url !== secondaryThumb) {
+    if (wallpaper?.url && wallpaper.url.startsWith('http') && !deduped.slice(0, 3).includes(wallpaper.url)) {
       ordered.push(`/api/image-proxy?url=${encodeURIComponent(wallpaper.url)}`);
     }
 
@@ -64,6 +67,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     wallpaper?.id,
     wallpaper?.rawSrc?.medium,
     wallpaper?.rawSrc?.large,
+    wallpaper?.rawSrc?.small,
     wallpaper?.thumbUrl,
     wallpaper?.imageUrl,
     wallpaper?.url,
@@ -140,6 +144,18 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
       onImageDead(wallpaper.id);
     }
   }, [allFailed, wallpaper?.id, onImageDead]);
+
+  // Automatically recover failed images when phone/WebView reconnects to the internet
+  useEffect(() => {
+    if (!allFailed) return;
+    const handleOnline = () => {
+      setAllFailed(false);
+      setIsLoaded(false);
+      setSourceIndex(0);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [allFailed]);
 
   const handleImageError = () => {
     setIsLoaded(false);
