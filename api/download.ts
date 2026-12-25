@@ -12,7 +12,7 @@ function sanitizeTargetUrl(rawUrl: string, isMobile: boolean, maxWidth?: number)
   let targetUrl = rawUrl.trim();
   if (!targetUrl) return '';
 
-  const effectiveWidth = maxWidth && maxWidth > 0 ? maxWidth : isMobile ? 1440 : 0;
+  const effectiveWidth = maxWidth && maxWidth > 0 ? Math.max(maxWidth, 2560) : isMobile ? 2560 : 0;
 
   if (targetUrl.includes('images.unsplash.com')) {
     try {
@@ -21,17 +21,21 @@ function sanitizeTargetUrl(rawUrl: string, isMobile: boolean, maxWidth?: number)
       urlObj.searchParams.set('fm', 'jpg');
       if (effectiveWidth > 0) {
         urlObj.searchParams.set('w', String(effectiveWidth));
-        urlObj.searchParams.set('q', '92');
-      } else if (!urlObj.searchParams.has('q')) {
-        urlObj.searchParams.set('q', '95');
       }
+      urlObj.searchParams.set('q', '100');
       targetUrl = urlObj.toString();
     } catch {
       targetUrl = targetUrl.replace(/auto=format/g, 'fm=jpg');
     }
-  } else if (effectiveWidth > 0 && targetUrl.includes('images.pexels.com')) {
+  } else if (targetUrl.includes('images.pexels.com')) {
     const cleanBase = targetUrl.split('?')[0];
-    targetUrl = `${cleanBase}?auto=compress&cs=tinysrgb&w=${effectiveWidth}&q=92`;
+    // Never pass auto=compress — it aggressively crushes wallpapers down to ~350–450KB
+    targetUrl =
+      effectiveWidth > 0
+        ? `${cleanBase}?cs=tinysrgb&w=${effectiveWidth}&q=100`
+        : `${cleanBase}`;
+  } else if (targetUrl.includes('i.pinimg.com')) {
+    targetUrl = targetUrl.replace(/\/(170x|236x|474x|736x)\//i, '/originals/');
   }
 
   return targetUrl;
@@ -153,7 +157,10 @@ export default async function handler(req: any, res: any) {
       !rawFallback && targetUrl.includes('pinimg.com') && targetUrl.includes('/originals/')
         ? targetUrl.replace('/originals/', '/736x/')
         : rawFallback;
-    const fallbackUrl = sanitizeTargetUrl(autoPinterestFallback, isMobile, maxWidth);
+    const fallbackUrl =
+      autoPinterestFallback && autoPinterestFallback.includes('pinimg.com') && autoPinterestFallback.includes('/736x/')
+        ? autoPinterestFallback
+        : sanitizeTargetUrl(autoPinterestFallback, isMobile, maxWidth);
 
     let result = await fetchValidImageBuffer(targetUrl);
 

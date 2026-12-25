@@ -456,7 +456,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     const response = await fetch(targetUrl);
     if (!response.ok) throw new Error(`Fetch failed with status ${response.status}`);
     const rawBlob = await response.blob();
-    return convertBlobToPhoneSafeJpeg(rawBlob, 1920);
+    return convertBlobToPhoneSafeJpeg(rawBlob, 2560);
   };
 
   const handleShare = async () => {
@@ -1103,7 +1103,7 @@ exit
                     setImageLoaded(true);
                   }
                 }}
-                className={`max-h-[48dvh] sm:max-h-[58vh] w-auto max-w-full rounded-lg object-contain shadow-md relative z-10 transition-opacity duration-200 ${
+                className={`max-h-[48dvh] sm:max-h-[58vh] w-auto max-w-full rounded-lg object-contain contrast-[1.04] saturate-[1.06] shadow-md relative z-10 transition-opacity duration-200 ${
                   imageLoaded ? 'opacity-100' : 'opacity-0'
                 }`}
               />
@@ -1122,7 +1122,7 @@ exit
                   onError={() => {
                     if (modalSrcIdx + 1 < modalCandidates.length) setModalSrcIdx((i) => i + 1);
                   }}
-                  className="absolute inset-0 w-full h-full object-cover"
+                  className="absolute inset-0 w-full h-full object-cover contrast-[1.04] saturate-[1.06]"
                 />
                 <div className="relative z-10 flex flex-col items-center pt-5 text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] pointer-events-none">
                   <div className="w-16 h-3.5 rounded-full bg-black/80 mb-4" />
@@ -1151,7 +1151,7 @@ exit
                     onError={() => {
                       if (modalSrcIdx + 1 < modalCandidates.length) setModalSrcIdx((i) => i + 1);
                     }}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover contrast-[1.04] saturate-[1.06]"
                   />
                   {/* Subtle desktop dock preview bar */}
                   <div className="absolute bottom-2 left-1/2 -translate-x-1/2 h-5 px-4 rounded-lg bg-[#140e09]/65 backdrop-blur-sm border border-white/20 flex items-center gap-2">

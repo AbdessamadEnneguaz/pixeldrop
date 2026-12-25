@@ -263,7 +263,29 @@ export async function fetchFromPexels(
   }
 
   try {
-    const res = await fetch(targetUrl, { signal });
+    let res: Response;
+    try {
+      res = await fetch(targetUrl, { signal });
+    } catch (firstErr: any) {
+      if (firstErr?.name === 'AbortError' || signal?.aborted) {
+        throw firstErr;
+      }
+      // Retry once after a brief delay for transient network blips or server reloads
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 350);
+        if (signal) {
+          signal.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(timer);
+              reject(new DOMException('Aborted', 'AbortError'));
+            },
+            { once: true }
+          );
+        }
+      });
+      res = await fetch(targetUrl, { signal });
+    }
 
     if (res.ok) {
       const data: any = await res.json();
@@ -338,21 +360,15 @@ export async function fetchFromPexels(
         if (isSpecificQuery) return [];
       }
     } else {
-      console.error(
-        `❌ [Multi-Proxy Search] HTTP Error response: Status ${res.status} (${res.statusText}) when calling ${targetUrl}`
+      console.warn(
+        `[Multi-Proxy Search] HTTP ${res.status} (${res.statusText}) for ${targetUrl}`
       );
-      try {
-        const errorBody = await res.text();
-        console.error(`❌ [Multi-Proxy Search] Error response body:`, errorBody);
-      } catch {
-        // Ignore body read failure
-      }
     }
   } catch (err: any) {
     if (err?.name === 'AbortError' || signal?.aborted) {
       throw err;
     }
-    console.error(`💥 [Multi-Proxy Search] Catch caught network/fetch exception:`, err);
+    console.warn('[Multi-Proxy Search] Network unavailable, using curated fallback:', err?.message || err);
   }
 
   // Never show unrelated desert/mountain catalog photos when user searched a specific topic
@@ -492,7 +508,7 @@ export async function fetchAggregatedWallpapers(
     if (err?.name === 'AbortError' || signal?.aborted) {
       throw err;
     }
-    console.error(`💥 [Aggregator] Server proxy fetch error:`, err);
+    console.warn('[Aggregator] Falling back to curated catalog:', err?.message || err);
   }
 
   if (isSpecificQuery) {

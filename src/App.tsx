@@ -21,7 +21,6 @@ import {
   getCollectionByPath,
 } from './data/collections';
 import { fetchAggregatedWallpapers } from './services/multiApiAggregator';
-import { useDebounce } from './hooks/useDebounce';
 import { useSystemTheme } from './hooks/useSystemTheme';
 import { Navbar } from './components/Navbar';
 import { PixelDropHero } from './components/PixelDropHero';
@@ -38,8 +37,9 @@ import { FloatingApkBadge } from './components/FloatingApkBadge';
 import { ApkDownloadModal } from './components/ApkDownloadModal';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import oldMapBg from './assets/images/western_old_map_bg_1796144798754.jpg';
 import { Heart, Search, X } from 'lucide-react';
+import { useLanguage } from './context/LanguageContext';
+import { COLLECTION_LABELS } from './i18n/translations';
 
 const FAVORITES_STORAGE_KEY = 'pixeldrop_favorites_v3';
 
@@ -76,6 +76,7 @@ function readInitialUrlParam(key: string): string {
 }
 
 export default function App() {
+  const { lang, t } = useLanguage();
   const {
     resolvedTheme,
     isDark,
@@ -138,15 +139,8 @@ export default function App() {
     return '';
   });
 
-  const [submittedSearch, setSubmittedSearch] = useState<string | null>(null);
-  // 260ms debounce reduces intermediate junk queries ("c", "ca") while typing on mobile
-  const debouncedRaw = useDebounce(searchQuery, 260);
-  const debouncedSearch = useMemo(() => {
-    const raw = (submittedSearch !== null ? submittedSearch : debouncedRaw).trim();
-    // Ignore 1-char partial input so typing "c" -> "ca" -> "car" never triggers random USB-C cable results
-    if (raw.length === 1) return '';
-    return raw;
-  }, [submittedSearch, debouncedRaw]);
+  // Only runs when user submits via Enter or Search button (or clears/selects a category)
+  const debouncedSearch = useMemo(() => searchQuery.trim(), [searchQuery]);
 
   // Infinite Scroll & Wallpapers State
   const [wallpapers, setWallpapers] = useState<Wallpaper[]>([]);
@@ -161,6 +155,15 @@ export default function App() {
   const isFetchingRef = useRef(false);
   const activeRequestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const wallpapersStartRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollToWallpapers = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      const target = wallpapersStartRef.current;
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
 
   // Modals state
   const [selectedWallpaper, setSelectedWallpaper] = useState<Wallpaper | null>(null);
@@ -330,7 +333,7 @@ export default function App() {
       if (err?.name === 'AbortError' || controller.signal.aborted || reqId !== activeRequestIdRef.current) {
         return;
       }
-      console.error('Failed to load initial wallpapers:', err);
+      console.warn('Initial wallpaper fetch fell back:', err);
     } finally {
       if (reqId === activeRequestIdRef.current) {
         isFetchingRef.current = false;
@@ -388,7 +391,7 @@ export default function App() {
       if (err?.name === 'AbortError' || signal?.aborted || reqId !== activeRequestIdRef.current) {
         return;
       }
-      console.error('Infinite scroll fetch error:', err);
+      console.warn('Infinite scroll fetch fell back:', err);
     } finally {
       if (reqId === activeRequestIdRef.current) {
         isFetchingRef.current = false;
@@ -515,27 +518,15 @@ export default function App() {
         isDark ? 'bg-[#140e09] text-[#f5ead6]' : 'bg-[#efe3c9] text-[#24160b]'
       } flex flex-col font-['Plus_Jakarta_Sans',sans-serif] selection:bg-[#8f341b]/25 transition-colors`}
     >
-      {/* Vintage Old Western Territory Map Background */}
+      {/* Clean Subtle Atmospheric Background */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
-      >
-        <div
-          className={`w-full h-full bg-cover bg-center bg-no-repeat ${
-            isDark ? 'opacity-[0.14] sepia contrast-125' : 'opacity-45 mix-blend-multiply'
-          }`}
-          style={{
-            backgroundImage: `url(${oldMapBg})`,
-          }}
-        />
-        <div
-          className={`absolute inset-0 ${
-            isDark
-              ? 'bg-gradient-to-b from-[#140e09]/60 via-transparent to-[#140e09]/85'
-              : 'bg-gradient-to-b from-[#efe3c9]/45 via-transparent to-[#e5d2ad]/65'
-          }`}
-        />
-      </div>
+        className={`fixed inset-0 z-0 pointer-events-none ${
+          isDark
+            ? 'bg-[radial-gradient(ellipse_at_top,#2a1c11_0%,#140e09_60%)]'
+            : 'bg-[radial-gradient(ellipse_at_top,#f6ecda_0%,#efe3c9_58%,#e6d4b2_100%)]'
+        }`}
+      />
 
       {/* Navigation Bar */}
       <Navbar
@@ -568,28 +559,29 @@ export default function App() {
             <PixelDropHero
               searchQuery={searchQuery}
               onSearchChange={(val) => {
-                setSubmittedSearch(null);
-                setActiveCollection(null);
-                setSearchQuery(val);
-                if (val.trim()) {
-                  setSelectedCategory('all');
+                // Only sync clears from non-submit actions (e.g. clicking a genre chip)
+                if (!val) {
+                  setActiveCollection(null);
+                  setSearchQuery('');
+                  setActiveTab('wallpapers');
+                  setPage(1);
                 }
-                setActiveTab('wallpapers');
-                setPage(1);
               }}
               onSearchSubmit={(val) => {
+                const trimmed = val.trim();
                 setActiveCollection(null);
-                setSearchQuery(val);
-                setSubmittedSearch(val);
-                if (val.trim()) {
+                setSearchQuery(trimmed);
+                if (trimmed) {
                   setSelectedCategory('all');
                 }
                 setActiveTab('wallpapers');
                 setPage(1);
+                if (trimmed) {
+                  scrollToWallpapers();
+                }
               }}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
-                setSubmittedSearch(null);
                 setActiveCollection(null);
                 setSelectedCategory(cat);
                 setSearchQuery('');
@@ -605,7 +597,6 @@ export default function App() {
             <CategoryPills
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
-                setSubmittedSearch(null);
                 setActiveCollection(null);
                 setSelectedCategory(cat);
                 setSearchQuery('');
@@ -650,13 +641,16 @@ export default function App() {
             {/* Sponsored Partner Bar moved below hero, search bar, and filter chips */}
             <TopAdBanner />
 
+            {/* Anchor for smooth scroll when submitting a search */}
+            <div ref={wallpapersStartRef} id="wallpapers-start" className="scroll-mt-20" />
+
             {/* Active Search Banner */}
             {searchQuery && (
               <div className="flex items-center justify-between p-3 rounded-xl bg-[#f8efe0] dark:bg-[#1d150e] border border-[#c9b086] dark:border-[#38281a] text-xs text-[#3d2716] dark:text-[#d8c3a5]">
                 <div className="flex items-center gap-2">
                   <Search className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
                   <span>
-                    Searching 4K wallpapers for &ldquo;
+                    {t.search.searchingFor} &ldquo;
                     <strong className="text-[#24160b] dark:text-[#f5ead6] font-semibold">{searchQuery}</strong>
                     &rdquo;
                   </span>
@@ -664,13 +658,12 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSubmittedSearch(null);
                     setSearchQuery('');
                   }}
                   className="text-[#8f341b] dark:text-[#d49a3a] hover:underline font-semibold cursor-pointer flex items-center gap-1"
                 >
                   <X className="w-3.5 h-3.5" />
-                  <span>Clear search</span>
+                  <span>{t.search.clearSearch}</span>
                 </button>
               </div>
             )}
@@ -683,19 +676,19 @@ export default function App() {
             <div className="p-4 rounded-xl bg-[#f8efe0] dark:bg-[#1d150e] border border-[#c9b086] dark:border-[#38281a] flex items-center justify-between">
               <div className="flex items-center gap-2.5 text-[#24160b] dark:text-[#f5ead6] font-semibold text-sm">
                 <Heart className="w-4 h-4 text-[#8f341b] dark:text-[#d49a3a] fill-current" />
-                <span>Saved Wallpapers ({favorites.length})</span>
+                <span>{t.favorites.title(favorites.length)}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('wallpapers')}
                 className="text-xs text-[#8f341b] dark:text-[#d49a3a] hover:underline cursor-pointer font-semibold"
               >
-                ← Back to Wallpapers
+                {t.favorites.back}
               </button>
             </div>
             {favorites.length === 0 && (
               <div className="py-16 text-center text-[#5e432c] dark:text-[#b59d7d] text-xs">
-                You haven&apos;t saved any wallpapers yet. Hover on any wallpaper and click the heart icon to save it.
+                {t.favorites.empty}
               </div>
             )}
           </div>
@@ -714,7 +707,6 @@ export default function App() {
           }}
           onToggleFavorite={toggleFavorite}
           onResetSearch={() => {
-            setSubmittedSearch(null);
             setActiveCollection(null);
             setSearchQuery('');
             setSelectedCategory('all');
@@ -735,7 +727,7 @@ export default function App() {
         >
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="font-western-display text-sm sm:text-base font-bold text-[#24160b] dark:text-[#f5ead6]">
-              Explore Curated Collections
+              {t.collections.title}
             </h2>
             {activeCollection && (
               <a
@@ -753,7 +745,7 @@ export default function App() {
                 }}
                 className="text-xs font-semibold text-[#8f341b] dark:text-[#d49a3a] hover:underline"
               >
-                ← All Wallpapers
+                {t.collections.allWallpapers}
               </a>
             )}
           </div>
@@ -774,7 +766,7 @@ export default function App() {
                       : 'bg-[#f8efe0]/90 hover:bg-[#eddcc0] text-[#3d2716] border-[#c2a472] hover:border-[#8f341b] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] dark:text-[#d8c3a5] dark:border-[#3c2b1c] dark:hover:border-[#d49a3a]'
                   }`}
                 >
-                  {col.label}
+                  {COLLECTION_LABELS[lang][col.slug] || col.label}
                 </a>
               );
             })}

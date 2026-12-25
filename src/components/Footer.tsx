@@ -4,6 +4,8 @@ import { SEO_COLLECTIONS, SeoCollection } from '../data/collections';
 import { CowboyHatIcon, FrontierMapDivider } from './WesternMotifs';
 import { CheckCircle2, Instagram, Smartphone } from 'lucide-react';
 import { INSTAGRAM_HANDLE, INSTAGRAM_URL, isInsideApp } from '../utils/appRuntime';
+import { useLanguage } from '../context/LanguageContext';
+import { COLLECTION_LABELS } from '../i18n/translations';
 
 export type LegalTab = 'privacy' | 'terms' | 'dmca' | 'contact';
 
@@ -22,6 +24,7 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenLegal,
   onOpenApkModal,
 }) => {
+  const { lang, t } = useLanguage();
   const currentYear = new Date().getFullYear();
   const alreadyInstalled = isInsideApp();
 
@@ -51,10 +54,10 @@ export const Footer: React.FC<FooterProps> = ({
               </span>
             </div>
             <p className="text-xs text-[#5e432c] dark:text-[#b59d7d] leading-relaxed">
-              Free 4K and Ultra HD wallpapers for desktop, phone, and tablet. Explore frontier vistas, desert canyons, nature, and minimalist art.
+              {t.footer.description}
             </p>
             <div className="text-[11px] font-western-mono text-[#8f341b] dark:text-[#d49a3a]">
-              Ultra HD 4K · Desktop &amp; Mobile · Free Personal Use
+              {t.footer.tagline}
             </div>
             <a
               href={INSTAGRAM_URL}
@@ -70,7 +73,7 @@ export const Footer: React.FC<FooterProps> = ({
           {/* Col 2: Popular Categories */}
           <div>
             <h4 className="font-western-display font-bold text-[#24160b] dark:text-[#f5ead6] text-sm mb-3">
-              Thematic Collections
+              {t.footer.thematicCollections}
             </h4>
             <ul className="space-y-2 text-xs">
               {SEO_COLLECTIONS.slice(0, 7).map((col) => (
@@ -87,7 +90,7 @@ export const Footer: React.FC<FooterProps> = ({
                     }}
                     className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                   >
-                    {col.label}
+                    {COLLECTION_LABELS[lang][col.slug] || col.label}
                   </a>
                 </li>
               ))}
@@ -97,7 +100,7 @@ export const Footer: React.FC<FooterProps> = ({
           {/* Col 3: Explore */}
           <div>
             <h4 className="font-western-display font-bold text-[#24160b] dark:text-[#f5ead6] text-sm mb-3">
-              Explore
+              {t.footer.explore}
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
@@ -109,7 +112,7 @@ export const Footer: React.FC<FooterProps> = ({
                   }}
                   className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  Trending 4K Wallpapers
+                  {t.footer.trending}
                 </a>
               </li>
               <li>
@@ -117,7 +120,7 @@ export const Footer: React.FC<FooterProps> = ({
                   href="/?source=pinterest"
                   className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  Pinterest Wallpapers Feed
+                  {t.footer.pinterest}
                 </a>
               </li>
               <li>
@@ -126,7 +129,7 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => onOpenFavorites?.()}
                   className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  Saved Wallpapers
+                  {t.footer.saved}
                 </button>
               </li>
               <li>
@@ -135,14 +138,14 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => handleLegalClick('contact', '/contact')}
                   className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  Contact &amp; Submit
+                  {t.footer.contact}
                 </button>
               </li>
               <li>
                 {alreadyInstalled ? (
                   <span className="inline-flex items-center gap-1.5 text-[#8f341b] dark:text-[#d49a3a] font-semibold">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Version installée</span>
+                    <span>{t.footer.installed}</span>
                   </span>
                 ) : (
                   <button
@@ -151,7 +154,7 @@ export const Footer: React.FC<FooterProps> = ({
                     className="inline-flex items-center gap-1.5 font-semibold text-[#8f341b] dark:text-[#d49a3a] hover:underline transition-colors cursor-pointer"
                   >
                     <Smartphone className="w-3.5 h-3.5" />
-                    <span>Télécharger APK Android</span>
+                    <span>{t.footer.downloadApk}</span>
                   </button>
                 )}
               </li>
@@ -161,7 +164,7 @@ export const Footer: React.FC<FooterProps> = ({
           {/* Col 4: Legal & Policies */}
           <div>
             <h4 className="font-western-display font-bold text-[#24160b] dark:text-[#f5ead6] text-sm mb-3">
-              Legal &amp; License
+              {t.footer.legalHeading}
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
@@ -170,7 +173,7 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => handleLegalClick('privacy', '/privacy')}
                   className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  Privacy Policy (GDPR / CCPA)
+                  {t.footer.privacyLong}
                 </button>
               </li>
               <li>
@@ -179,7 +182,7 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => handleLegalClick('terms', '/terms')}
                   className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  Terms of Service &amp; License
+                  {t.footer.termsLong}
                 </button>
               </li>
               <li>
@@ -188,7 +191,7 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => handleLegalClick('dmca', '/dmca')}
                   className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
                 >
-                  DMCA Copyright
+                  {t.footer.dmcaLong}
                 </button>
               </li>
             </ul>
@@ -196,11 +199,11 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         <div className="pt-6 border-t border-[#c9b086]/60 dark:border-[#38281a] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5e432c] dark:text-[#b59d7d]">
-          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
-            <p>© {currentYear} PixelDrop. Free 4K wallpapers for desktop and mobile.</p>
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-start">
+            <p>{t.footer.copyright(currentYear)}</p>
             <span className="hidden sm:inline" aria-hidden="true">·</span>
             <p>
-              Designed by{' '}
+              {t.footer.designedBy}{' '}
               <a
                 href="https://abdessamad-enneguaz.vercel.app/"
                 target="_blank"
@@ -213,15 +216,15 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
           <div className="flex items-center gap-3">
             <button type="button" onClick={() => handleLegalClick('privacy', '/privacy')} className="hover:underline cursor-pointer">
-              Privacy
+              {t.footer.privacyShort}
             </button>
             <span aria-hidden="true">·</span>
             <button type="button" onClick={() => handleLegalClick('terms', '/terms')} className="hover:underline cursor-pointer">
-              Terms
+              {t.footer.termsShort}
             </button>
             <span aria-hidden="true">·</span>
             <button type="button" onClick={() => handleLegalClick('dmca', '/dmca')} className="hover:underline cursor-pointer">
-              DMCA
+              {t.footer.dmcaShort}
             </button>
           </div>
         </div>

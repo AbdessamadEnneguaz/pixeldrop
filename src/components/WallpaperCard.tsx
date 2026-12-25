@@ -291,7 +291,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
               }
             }}
             onError={handleImageError}
-            className={`w-full h-full object-cover transition-all duration-300 group-hover:scale-[1.03] ${
+            className={`w-full h-full object-cover contrast-[1.04] saturate-[1.06] transition-all duration-300 group-hover:scale-[1.03] ${
               isLoaded ? 'opacity-100' : 'opacity-0'
             }`}
           />

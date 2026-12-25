@@ -9,7 +9,7 @@
  * - Stale-while-revalidate / Cache-first: same-origin static assets & PNG icons
  */
 
-const CACHE_VERSION = 'pixeldrop-pwa-v2';
+const CACHE_VERSION = 'pixeldrop-pwa-v3';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -75,13 +75,18 @@ self.addEventListener('fetch', (event) => {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (BYPASS_HOSTS.some((host) => url.hostname.endsWith(host))) return;
 
-  // Never cache dynamic wallpaper API responses, version manifest, or binary APK downloads
+  // Never cache dynamic wallpaper API responses, version manifest, APK downloads, or Vite dev/source modules
   if (url.origin === self.location.origin) {
     if (
       url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith('/src/') ||
+      url.pathname.startsWith('/@') ||
+      url.pathname.startsWith('/node_modules/') ||
       url.pathname === '/version.json' ||
       url.pathname === '/sw.js' ||
-      url.pathname.endsWith('.apk')
+      url.pathname.endsWith('.apk') ||
+      url.pathname.endsWith('.ts') ||
+      url.pathname.endsWith('.tsx')
     ) {
       return;
     }
@@ -113,8 +118,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets (JS/CSS/icons/fonts): stale-while-revalidate
+  // Same-origin static assets: only stale-while-revalidate immutable bundles/icons/images
   if (url.origin === self.location.origin) {
+    const isStaticAsset =
+      url.pathname.startsWith('/assets/') ||
+      /\.(png|jpg|jpeg|webp|svg|ico|woff2?|ttf|css)$/i.test(url.pathname);
+    if (!isStaticAsset) {
+      return;
+    }
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)

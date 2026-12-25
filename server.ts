@@ -843,7 +843,7 @@ async function startServer() {
         return res.status(400).send('Missing url parameter');
       }
 
-      const effectiveWidth = maxWidth > 0 ? maxWidth : isMobile ? 1440 : 0;
+      const effectiveWidth = maxWidth > 0 ? Math.max(maxWidth, 2560) : isMobile ? 2560 : 0;
 
       const sanitizeUrl = (inputUrl: string) => {
         let u = inputUrl.trim();
@@ -855,17 +855,21 @@ async function startServer() {
             urlObj.searchParams.set('fm', 'jpg');
             if (effectiveWidth > 0) {
               urlObj.searchParams.set('w', String(effectiveWidth));
-              urlObj.searchParams.set('q', '92');
-            } else if (!urlObj.searchParams.has('q')) {
-              urlObj.searchParams.set('q', '95');
             }
+            urlObj.searchParams.set('q', '100');
             u = urlObj.toString();
           } catch {
             u = u.replace(/auto=format/g, 'fm=jpg');
           }
-        } else if (effectiveWidth > 0 && u.includes('images.pexels.com')) {
+        } else if (u.includes('images.pexels.com')) {
           const cleanBase = u.split('?')[0];
-          u = `${cleanBase}?auto=compress&cs=tinysrgb&w=${effectiveWidth}&q=92`;
+          // Never pass auto=compress — it crushes wallpapers down to ~350–450KB
+          u =
+            effectiveWidth > 0
+              ? `${cleanBase}?cs=tinysrgb&w=${effectiveWidth}&q=100`
+              : `${cleanBase}`;
+        } else if (u.includes('i.pinimg.com')) {
+          u = u.replace(/\/(170x|236x|474x|736x)\//i, '/originals/');
         }
         return u;
       };
@@ -937,7 +941,10 @@ async function startServer() {
         !rawFallback && targetUrl.includes('pinimg.com') && targetUrl.includes('/originals/')
           ? targetUrl.replace('/originals/', '/736x/')
           : rawFallback;
-      const fallbackUrl = sanitizeUrl(autoPinterestFallback);
+      const fallbackUrl =
+        autoPinterestFallback && autoPinterestFallback.includes('pinimg.com') && autoPinterestFallback.includes('/736x/')
+          ? autoPinterestFallback
+          : sanitizeUrl(autoPinterestFallback);
 
       let result = await fetchCandidate(targetUrl);
       if (!result && targetUrl.toLowerCase().includes('pinimg.com') && targetUrl.includes('/originals/') && targetUrl.toLowerCase().endsWith('.jpg')) {

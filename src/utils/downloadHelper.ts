@@ -1,8 +1,14 @@
 import JSZip from 'jszip';
 import { Wallpaper, DownloadResolution, DetectedDeviceType, DeviceMode } from '../types';
 import { isAndroidWebView } from './appRuntime';
+import {
+  applySmartSharpen,
+  ENHANCED_CANVAS_FILTER,
+  ENHANCED_JPEG_QUALITY,
+  enhanceImageBlobInPlace,
+} from './imageEnhancer';
 
-const MOBILE_MAX_DIMENSION = 1920; // Safe for all Android WallpaperManager / GPU textures & iOS Safari canvas limits
+const MOBILE_MAX_DIMENSION = 2560; // Razor-sharp on 1080p/1440p AMOLED phones while safe for GPU/WallpaperManager
 
 export interface DetectedScreenSize {
   width: number;
@@ -143,7 +149,7 @@ export function isMobileDevice(): boolean {
 }
 
 export function getDefaultDownloadResolution(): DownloadResolution {
-  return 'screen';
+  return 'original';
 }
 
 /**
@@ -166,13 +172,13 @@ export function getPhoneSafeFallbackUrl(wallpaper: Wallpaper | any): string {
     if (c && typeof c === 'string' && c.trim().startsWith('http')) {
       const trimmed = c.trim();
       if (trimmed.includes('images.pexels.com')) {
-        return `${trimmed.split('?')[0]}?auto=compress&cs=tinysrgb&w=1440&q=90`;
+        return `${trimmed.split('?')[0]}?cs=tinysrgb&w=2560&q=100`;
       }
       if (trimmed.includes('images.unsplash.com')) {
-        return `${trimmed.split('?')[0]}?w=1440&fm=jpg&q=90`;
+        return `${trimmed.split('?')[0]}?w=2560&fm=jpg&q=100`;
       }
       if (trimmed.includes('i.pinimg.com')) {
-        return trimmed.replace(/\/(170x|236x|474x|originals)\//i, '/736x/');
+        return trimmed.replace(/\/(170x|236x|474x)\//i, '/originals/');
       }
       return trimmed;
     }
@@ -246,45 +252,33 @@ export function getOriginalHighResUrl(
     chosenUrl = wallpaper.url || wallpaper.fullUrl || wallpaper.rawSrc?.original || '';
   }
 
-  // Provider-specific resolution handling
+  // Provider-specific resolution handling (never use auto=compress — it crushes files down to ~350KB!)
   // 1. Pexels
   if (chosenUrl.includes('images.pexels.com')) {
     const cleanBase = chosenUrl.split('?')[0];
-    if (resolution === 'mobile') {
-      return `${cleanBase}?auto=compress&cs=tinysrgb&w=1440&q=90`;
-    }
-    if (resolution === 'fhd') {
-      return `${cleanBase}?auto=compress&cs=tinysrgb&w=1920&q=92`;
-    }
-    if (resolution === 'qhd') {
-      return `${cleanBase}?auto=compress&cs=tinysrgb&w=2560&q=94`;
+    if (resolution === 'mobile' || resolution === 'fhd' || resolution === 'qhd') {
+      return `${cleanBase}?cs=tinysrgb&w=2560&q=100`;
     }
     if (resolution === 'desktop' || resolution === '4k') {
       return `${cleanBase}?cs=tinysrgb&fit=crop&w=3840&h=2160&q=100`;
     }
     if (resolution === 'tablet') {
-      return `${cleanBase}?cs=tinysrgb&fit=crop&w=2048&h=1536&q=100`;
+      return `${cleanBase}?cs=tinysrgb&fit=crop&w=2560&h=1920&q=100`;
     }
     return cleanBase;
   }
 
-  // 2. Unsplash (Strictly enforce fm=jpg and remove auto=format to prevent AVIF/WebP issues)
+  // 2. Unsplash (Strictly enforce fm=jpg and q=100 for 1.5–3.5 MB crisp detail)
   if (chosenUrl.includes('images.unsplash.com')) {
     const cleanBase = chosenUrl.split('?')[0];
-    if (resolution === 'mobile') {
-      return `${cleanBase}?w=1440&fm=jpg&q=90`;
-    }
-    if (resolution === 'fhd') {
-      return `${cleanBase}?w=1920&fm=jpg&q=92`;
-    }
-    if (resolution === 'qhd') {
-      return `${cleanBase}?w=2560&fm=jpg&q=94`;
+    if (resolution === 'mobile' || resolution === 'fhd' || resolution === 'qhd') {
+      return `${cleanBase}?w=2560&fm=jpg&q=100`;
     }
     if (resolution === 'desktop' || resolution === '4k') {
       return `${cleanBase}?fit=crop&w=3840&h=2160&q=100&fm=jpg`;
     }
     if (resolution === 'tablet') {
-      return `${cleanBase}?fit=crop&w=2048&h=1536&q=100&fm=jpg`;
+      return `${cleanBase}?fit=crop&w=2560&h=1920&q=100&fm=jpg`;
     }
     const search = chosenUrl.includes('?') ? chosenUrl.split('?')[1] : '';
     const params = new URLSearchParams(search);
@@ -294,11 +288,16 @@ export function getOriginalHighResUrl(
     params.delete('crop');
     params.delete('auto');
     params.set('fm', 'jpg');
-    params.set('q', '95');
+    params.set('q', '100');
     return `${cleanBase}?${params.toString()}`;
   }
 
-  // 3. Wallhaven & Pixabay (canvas downscaling handles mobile/fhd/qhd size caps smoothly)
+  // 3. Pinterest: always request full /originals/ master first
+  if (chosenUrl.includes('i.pinimg.com')) {
+    return chosenUrl.replace(/\/(170x|236x|474x|736x)\//i, '/originals/');
+  }
+
+  // 4. Wallhaven & Pixabay (canvas downscaling handles mobile/fhd/qhd size caps smoothly)
   return chosenUrl;
 }
 
@@ -312,8 +311,11 @@ export async function convertBlobToPhoneSafeJpeg(
   maxDimension: number = MOBILE_MAX_DIMENSION
 ): Promise<Blob> {
   if (typeof document === 'undefined') {
-    return new Blob([rawBlob], { type: 'image/jpeg' });
+    return rawBlob;
   }
+
+  const pickOutputMime = (w: number, h: number): 'image/png' | 'image/jpeg' =>
+    w * h <= 4_500_000 ? 'image/png' : 'image/jpeg';
 
   const computeTargetSize = (w: number, h: number) => {
     if (!w || !h) return { width: 1080, height: 1920 };
@@ -357,13 +359,25 @@ export async function convertBlobToPhoneSafeJpeg(
       if (ctx) {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
+        try { ctx.filter = ENHANCED_CANVAS_FILTER; } catch { /* ignore */ }
         ctx.drawImage(drawBitmap, 0, 0, width, height);
         drawBitmap.close();
+        try { ctx.filter = 'none'; } catch { /* ignore */ }
+        applySmartSharpen(ctx, width, height);
 
+        const outMime = pickOutputMime(width, height);
         const encoded = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92)
+          canvas.toBlob(
+            (b) => resolve(b),
+            outMime,
+            outMime === 'image/jpeg' ? ENHANCED_JPEG_QUALITY : undefined
+          )
         );
         if (encoded && encoded.size > 0) {
+          // Never return a heavily compressed result smaller than a pristine source when no resize occurred
+          if (!needsResize && encoded.size < rawBlob.size * 0.75) {
+            return rawBlob;
+          }
           return encoded;
         }
       } else {
@@ -388,18 +402,22 @@ export async function convertBlobToPhoneSafeJpeg(
         if (ctx) {
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
+          try { ctx.filter = ENHANCED_CANVAS_FILTER; } catch { /* ignore */ }
           ctx.drawImage(img, 0, 0, width, height);
+          try { ctx.filter = 'none'; } catch { /* ignore */ }
+          applySmartSharpen(ctx, width, height);
+          const outMime = pickOutputMime(width, height);
           canvas.toBlob(
             (convertedBlob) => {
               URL.revokeObjectURL(objUrl);
               if (convertedBlob && convertedBlob.size > 0) {
                 resolve(convertedBlob);
               } else {
-                resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
+                resolve(rawBlob);
               }
             },
-            'image/jpeg',
-            0.92
+            outMime,
+            outMime === 'image/jpeg' ? ENHANCED_JPEG_QUALITY : undefined
           );
           return;
         }
@@ -453,7 +471,10 @@ export async function cropBlobToExactSize(
     }
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+    try { ctx.filter = ENHANCED_CANVAS_FILTER; } catch { /* ignore */ }
     ctx.drawImage(source, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    try { ctx.filter = 'none'; } catch { /* ignore */ }
+    applySmartSharpen(ctx, targetW, targetH);
   };
 
   if (typeof createImageBitmap === 'function') {
@@ -466,8 +487,13 @@ export async function cropBlobToExactSize(
       if (ctx) {
         drawCover(ctx, bitmap, bitmap.width, bitmap.height);
         bitmap.close();
+        const outMime = targetW * targetH <= 4_500_000 ? 'image/png' : 'image/jpeg';
         const encoded = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.93)
+          canvas.toBlob(
+            (b) => resolve(b),
+            outMime,
+            outMime === 'image/jpeg' ? ENHANCED_JPEG_QUALITY : undefined
+          )
         );
         if (encoded && encoded.size > 0) return encoded;
       } else {
@@ -489,17 +515,14 @@ export async function cropBlobToExactSize(
         const ctx = canvas.getContext('2d');
         if (ctx) {
           drawCover(ctx, img, img.naturalWidth, img.naturalHeight);
+          const outMime = targetW * targetH <= 4_500_000 ? 'image/png' : 'image/jpeg';
           canvas.toBlob(
             (convertedBlob) => {
               URL.revokeObjectURL(objUrl);
-              resolve(
-                convertedBlob && convertedBlob.size > 0
-                  ? convertedBlob
-                  : new Blob([rawBlob], { type: 'image/jpeg' })
-              );
+              resolve(convertedBlob && convertedBlob.size > 0 ? convertedBlob : rawBlob);
             },
-            'image/jpeg',
-            0.93
+            outMime,
+            outMime === 'image/jpeg' ? ENHANCED_JPEG_QUALITY : undefined
           );
           return;
         }
@@ -507,11 +530,11 @@ export async function cropBlobToExactSize(
         // Fallback below
       }
       URL.revokeObjectURL(objUrl);
-      resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
+      resolve(rawBlob);
     };
     img.onerror = () => {
       URL.revokeObjectURL(objUrl);
-      resolve(new Blob([rawBlob], { type: 'image/jpeg' }));
+      resolve(rawBlob);
     };
     img.src = objUrl;
   });
@@ -653,7 +676,9 @@ export async function downloadWallpaperDirectly(
   const primaryUrl = targetUrl || fallbackUrl;
   const fallbackParam = fallbackUrl && fallbackUrl !== primaryUrl ? `&fallback=${encodeURIComponent(fallbackUrl)}` : '';
   const mobileParam = isPhoneProfile ? '&mobile=1' : '';
-  const maxWParam = maxDimensionForProfile > 0 ? `&maxw=${maxDimensionForProfile}` : '';
+  // Always fetch at least 2560px–3840px master from the proxy so client crop/enhance has full real detail (supersampling)
+  const sourceFetchMaxW = maxDimensionForProfile > 0 ? Math.max(maxDimensionForProfile, 2560) : 0;
+  const maxWParam = sourceFetchMaxW > 0 ? `&maxw=${sourceFetchMaxW}` : '';
   const proxyUrl = `/api/download?url=${encodeURIComponent(primaryUrl)}${fallbackParam}${mobileParam}${maxWParam}&filename=${encodeURIComponent(filename)}`;
 
   const inAndroidApk = isAndroidWebView();
@@ -666,9 +691,11 @@ export async function downloadWallpaperDirectly(
       const rawBlob = await response.blob();
       if (rawBlob.size > 0) {
         if (isScreenProfile && detectedScreen) {
-          onProgress?.(`Cropping exact ${detectedScreen.label} JPEG...`);
+          onProgress?.(`Cropping exact ${detectedScreen.label} HD...`);
           const cropped = await cropBlobToExactSize(rawBlob, detectedScreen.width, detectedScreen.height);
-          const outcome = await triggerBlobSave(cropped, filename, absoluteProxyUrl);
+          const finalMime = cropped.type || 'image/png';
+          const outName = filename.replace(/\.[a-zA-Z0-9]+$/, finalMime.includes('png') ? '.png' : '.jpg');
+          const outcome = await triggerBlobSave(cropped, outName, absoluteProxyUrl);
           onProgress?.(
             outcome === 'cancelled'
               ? 'Save cancelled'
@@ -682,11 +709,13 @@ export async function downloadWallpaperDirectly(
         if (shouldOptimizeJpeg) {
           onProgress?.(
             resolution === 'mobile'
-              ? 'Optimizing phone-safe JPEG...'
-              : `Sizing ${resolution === 'qhd' ? '2K QHD' : '1080p Full HD'} JPEG...`
+              ? 'Optimizing high-detail Mobile HD...'
+              : `Sizing ${resolution === 'qhd' ? '2K QHD' : '1080p Full HD'} lossless...`
           );
           const safeBlob = await convertBlobToPhoneSafeJpeg(rawBlob, maxDimensionForProfile);
-          const outcome = await triggerBlobSave(safeBlob, filename, absoluteProxyUrl);
+          const finalMime = safeBlob.type || 'image/png';
+          const outName = filename.replace(/\.[a-zA-Z0-9]+$/, finalMime.includes('png') ? '.png' : '.jpg');
+          const outcome = await triggerBlobSave(safeBlob, outName, absoluteProxyUrl);
           onProgress?.(
             outcome === 'cancelled'
               ? 'Save cancelled'
@@ -714,14 +743,30 @@ export async function downloadWallpaperDirectly(
         }
 
         const headerType = response.headers.get('content-type') || '';
-        const finalType = headerType.includes('png')
-          ? 'image/png'
-          : headerType.includes('webp')
-          ? 'image/webp'
-          : 'image/jpeg';
+        const isPng = headerType.includes('png');
+        const isWebp = headerType.includes('webp');
+        let finalBlob: Blob = new Blob([rawBlob], {
+          type: isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg',
+        });
 
-        const safeBlob = new Blob([rawBlob], { type: finalType });
-        const outcome = await triggerBlobSave(safeBlob, filename, absoluteProxyUrl);
+        // For true high-res originals (>= 900 KB JPG/PNG), keep untouched master bytes so detail is never lost!
+        // For smaller compressed sources (< 900 KB) or WebP, enhance losslessly to PNG so sharpness & details stay rich.
+        if (isWebp || (!isPng && rawBlob.size < 900_000)) {
+          onProgress?.('Enhancing clarity & sharpness...');
+          const enhancedBlob = await enhanceImageBlobInPlace(rawBlob, 'image/png');
+          if (enhancedBlob && enhancedBlob.size > rawBlob.size * 0.85) {
+            finalBlob = enhancedBlob;
+          }
+        } else if (isPng) {
+          onProgress?.('Saving lossless master PNG...');
+        } else {
+          onProgress?.('Saving full-detail master...');
+        }
+
+        const finalMime = finalBlob.type || 'image/jpeg';
+        const correctExt = finalMime.includes('png') ? '.png' : finalMime.includes('webp') ? '.webp' : '.jpg';
+        filename = filename.replace(/\.[a-zA-Z0-9]+$/, '') + correctExt;
+        const outcome = await triggerBlobSave(finalBlob, filename, absoluteProxyUrl);
         onProgress?.(
           outcome === 'cancelled'
             ? 'Save cancelled'
@@ -781,7 +826,7 @@ export async function downloadWallpaperPackZip(
   }
 
   const detectedScreen = getDetectedScreenSize();
-  const maxSide = Math.min(Math.max(detectedScreen.width, detectedScreen.height), 2560);
+  const maxSide = Math.max(Math.max(detectedScreen.width, detectedScreen.height), 2560);
   const zip = new JSZip();
   const slug = (packLabel || 'pixeldrop')
     .toLowerCase()
@@ -805,14 +850,14 @@ export async function downloadWallpaperPackZip(
         /^pexels-|^pixabay-|^wallhaven-|^unsplash-|^pinterest-rss-|^pinterest-|^pd-[a-d]-/,
         ''
       );
-      const itemName = `${String(idx + 1).padStart(2, '0')}-${slug}-${cleanId}.jpg`;
+      const baseItemName = `${String(idx + 1).padStart(2, '0')}-${slug}-${cleanId}`;
       const fallbackParam =
         fallbackUrl && fallbackUrl !== primaryUrl
           ? `&fallback=${encodeURIComponent(fallbackUrl)}`
           : '';
       const proxyUrl = `/api/download?url=${encodeURIComponent(
         primaryUrl || fallbackUrl
-      )}${fallbackParam}&maxw=${maxSide}&filename=${encodeURIComponent(itemName)}`;
+      )}${fallbackParam}&maxw=${maxSide}&filename=${encodeURIComponent(`${baseItemName}.jpg`)}`;
 
       try {
         const res = await fetch(proxyUrl);
@@ -824,8 +869,9 @@ export async function downloadWallpaperPackZip(
               detectedScreen.width,
               detectedScreen.height
             );
+            const ext = (sizedBlob.type || '').includes('png') ? '.png' : '.jpg';
             const buf = await sizedBlob.arrayBuffer();
-            folder?.file(itemName, buf);
+            folder?.file(`${baseItemName}${ext}`, buf);
             savedCount++;
           }
         }

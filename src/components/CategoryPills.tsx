@@ -2,6 +2,8 @@ import React from 'react';
 import { WallpaperCategory, DeviceMode, DetectedDeviceType } from '../types';
 import { Monitor, Smartphone, Tablet, Grid, Sun, Moon, PackageCheck, Loader2 } from 'lucide-react';
 import { ActiveTheme } from '../hooks/useSystemTheme';
+import { useLanguage } from '../context/LanguageContext';
+import { DEVICE_DETECTED_LABELS } from '../i18n/translations';
 
 interface CategoryPillsProps {
   selectedCategory: WallpaperCategory;
@@ -19,12 +21,6 @@ interface CategoryPillsProps {
   onToggleTheme?: () => void;
 }
 
-const DEVICE_LABELS: Record<DetectedDeviceType, string> = {
-  phone: 'Phone Detected',
-  tablet: 'Tablet Detected',
-  desktop: 'PC Detected',
-};
-
 export const CategoryPills: React.FC<CategoryPillsProps> = ({
   deviceMode,
   detectedDevice,
@@ -38,20 +34,21 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
   resolvedTheme = 'light',
   onToggleTheme,
 }) => {
+  const { lang, t } = useLanguage();
   return (
     <div className="w-full flex flex-wrap items-center justify-between gap-3 pt-1 pb-3 border-b border-[#c9b086]/70 dark:border-[#38281a] text-xs">
       {/* Left side: Coherent Showing X of Y+ Count + Auto-Detected Device & Exact Screen Size */}
       <div className="flex flex-wrap items-center gap-2 text-[#5e432c] dark:text-[#b59d7d] font-medium">
         <span className="font-semibold text-[#24160b] dark:text-[#f5ead6] font-western-mono">
           {totalCount > 0 && archiveTotal && archiveTotal > totalCount
-            ? `Showing ${totalCount.toLocaleString()} of ${archiveTotal.toLocaleString()}+`
+            ? t.controls.showingOf(totalCount, archiveTotal)
             : totalCount > 0
-            ? `${totalCount.toLocaleString()} Wallpapers`
-            : 'Wallpapers'}
+            ? t.controls.wallpapersCount(totalCount)
+            : t.controls.wallpapersFallback}
         </span>
         <span aria-hidden="true">·</span>
         <span className="font-western-mono text-[11px] text-[#8f341b] dark:text-[#d49a3a]">
-          {DEVICE_LABELS[detectedDevice]}
+          {DEVICE_DETECTED_LABELS[lang][detectedDevice]}
           {screenSizeLabel ? ` (${screenSizeLabel})` : ''}
         </span>
       </div>
@@ -70,12 +67,12 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
             {isPackingZip ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>{packProgress || 'Packing ZIP...'}</span>
+                <span>{packProgress || t.controls.packingZip}</span>
               </>
             ) : (
               <>
                 <PackageCheck className="w-3.5 h-3.5" />
-                <span>Download Pack ({Math.min(10, totalCount)} ZIP)</span>
+                <span>{t.controls.downloadPack(Math.min(10, totalCount))}</span>
               </>
             )}
           </button>
@@ -98,7 +95,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
             title="All aspect ratios"
           >
             <Grid className="w-3.5 h-3.5" />
-            <span>All</span>
+            <span>{t.controls.all}</span>
           </button>
 
           <button
@@ -113,7 +110,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
             title="PC & Desktop Strict Landscape Wallpapers"
           >
             <Monitor className="w-3.5 h-3.5" />
-            <span>PC</span>
+            <span>{t.controls.pc}</span>
           </button>
 
           <button
@@ -128,7 +125,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
             title="Phone Strict Portrait Wallpapers"
           >
             <Smartphone className="w-3.5 h-3.5" />
-            <span>Phone</span>
+            <span>{t.controls.phone}</span>
           </button>
 
           <button
@@ -143,7 +140,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
             title="Tablet & iPad Retina Wallpapers"
           >
             <Tablet className="w-3.5 h-3.5" />
-            <span>Tablet</span>
+            <span>{t.controls.tablet}</span>
           </button>
         </div>
 
@@ -158,12 +155,12 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
             {resolvedTheme === 'dark' ? (
               <>
                 <Sun className="w-3.5 h-3.5 text-[#d49a3a]" />
-                <span>Parchment</span>
+                <span>{t.controls.lightTheme}</span>
               </>
             ) : (
               <>
                 <Moon className="w-3.5 h-3.5 text-[#8f341b]" />
-                <span>Night Mode</span>
+                <span>{t.controls.darkTheme}</span>
               </>
             )}
           </button>

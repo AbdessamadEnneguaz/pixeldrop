@@ -16,6 +16,11 @@
   --western-border: #c9b086;
   --western-ink: #24160b;
   --western-accent: #8f341b;
+  --scrollbar-track: #e6d6b8;
+  --scrollbar-thumb: #9d7649;
+  --scrollbar-thumb-hover: #8f341b;
+  --scrollbar-thumb-active: #6e2410;
+  --scrollbar-border: #e6d6b8;
 }
 
 .dark {
@@ -24,6 +29,11 @@
   --western-border: #38281a;
   --western-ink: #f5ead6;
   --western-accent: #d49a3a;
+  --scrollbar-track: #140e09;
+  --scrollbar-thumb: #5a3f28;
+  --scrollbar-thumb-hover: #d49a3a;
+  --scrollbar-thumb-active: #e3ab4c;
+  --scrollbar-border: #140e09;
 }
 
 html {
@@ -37,10 +47,48 @@ html {
   text-rendering: optimizeLegibility;
   background-color: var(--western-canvas);
   color-scheme: light;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 html.dark {
   color-scheme: dark;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-left: 1px solid var(--western-border);
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+  border: 2px solid var(--scrollbar-border);
+  background-clip: padding-box;
+  transition: background-color 0.16s ease;
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+html::-webkit-scrollbar-thumb:active,
+body::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
+}
+
+html::-webkit-scrollbar-corner,
+body::-webkit-scrollbar-corner {
+  background: var(--scrollbar-track);
 }
 
 body {
@@ -56,6 +104,16 @@ body {
 
 .font-western-display {
   font-family: 'Playfair Display', Georgia, serif;
+}
+
+html[lang="ar"] body,
+html[lang="ar"] .font-western-display,
+html[lang="ar"] .font-western-mono {
+  font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+html[lang="ar"] .font-western-display {
+  letter-spacing: 0;
 }
 
 .font-western-mono {
@@ -106,20 +164,29 @@ body {
   -webkit-backface-visibility: hidden;
 }
 
-/* Custom smooth scrollbar */
+/* Custom smooth scrollbar matching Western theme */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
 .custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(110, 74, 38, 0.08);
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(110, 74, 38, 0.35);
+  background: var(--scrollbar-track);
   border-radius: 9999px;
 }
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+  border: 1px solid var(--scrollbar-border);
+}
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(143, 52, 27, 0.55);
+  background-color: var(--scrollbar-thumb-hover);
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
 }
 
 .no-scrollbar::-webkit-scrollbar {

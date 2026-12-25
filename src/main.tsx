@@ -1,6 +1,7 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import {LanguageProvider} from './context/LanguageContext.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined') {
@@ -17,6 +18,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     // Dedicated PWA worker (/pwa-sw.js); Monetag's /sw.js remains preserved in /public/sw.js
     navigator.serviceWorker
       .register('/pwa-sw.js', { scope: '/' })
+      .then((reg) => reg.update().catch(() => undefined))
       .catch(() => {
         // Ignore service worker registration errors in restricted sandboxes
       });
@@ -25,6 +27,8 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>
   </StrictMode>,
 );

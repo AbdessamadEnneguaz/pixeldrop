@@ -10,6 +10,8 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { PexelsColorPalette, PexelsResolutionRange } from '../types';
+import { useLanguage } from '../context/LanguageContext';
+import { COLOR_LABELS, RESOLUTION_LABELS } from '../i18n/translations';
 
 export interface AdvancedSearchFiltersProps {
   selectedColor: PexelsColorPalette;
@@ -62,6 +64,7 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
   onResetFilters,
   activeCount,
 }) => {
+  const { lang, t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [customHexInput, setCustomHexInput] = useState('');
   const [showCustomHexInput, setShowCustomHexInput] = useState(false);
@@ -98,7 +101,7 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
             aria-expanded={isOpen}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Filters{hasActiveFilters ? ` (${activeCount})` : ''}</span>
+            <span>{t.controls.filters}{hasActiveFilters ? ` (${activeCount})` : ''}</span>
             {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
 
@@ -126,7 +129,7 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
                 className="w-2.5 h-2.5 rounded-full border border-black/25"
                 style={{ backgroundColor: currentColorObj?.hex || selectedColor }}
               />
-              <span className="capitalize">{currentColorObj?.name || selectedColor}</span>
+              <span className="capitalize">{currentColorObj ? COLOR_LABELS[lang][currentColorObj.id] || currentColorObj.name : selectedColor}</span>
               <X className="w-3 h-3 opacity-70" />
             </button>
           )}
@@ -139,7 +142,7 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
             className="flex items-center gap-1 text-xs text-[#8f341b] dark:text-[#d49a3a] hover:underline font-semibold cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
-            <span>Reset</span>
+            <span>{t.controls.reset}</span>
           </button>
         )}
       </div>
@@ -151,7 +154,7 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
           <div className="space-y-2">
             <div className="text-xs font-semibold text-[#24160b] dark:text-[#f5ead6] flex items-center gap-1.5">
               <Maximize2 className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
-              <span>Resolution Quality</span>
+              <span>{t.controls.resolutionQuality}</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {PEXELS_RESOLUTION_RANGES.map((res) => {
@@ -167,7 +170,7 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
                         : 'bg-[#efe1c6]/80 hover:bg-[#e5d1ac] text-[#3d2716] border-[#cfb68a] hover:border-[#8f341b] dark:bg-[#261b12] dark:hover:bg-[#332418] dark:text-[#d8c3a5] dark:border-[#493422] dark:hover:border-[#d49a3a]'
                     }`}
                   >
-                    {res.label}
+                    {RESOLUTION_LABELS[lang][res.id]}
                   </button>
                 );
               })}
@@ -179,14 +182,14 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
             <div className="flex items-center justify-between">
               <div className="text-xs font-semibold text-[#24160b] dark:text-[#f5ead6] flex items-center gap-1.5">
                 <Palette className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
-                <span>Color Palette</span>
+                <span>{t.controls.colorPalette}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCustomHexInput(!showCustomHexInput)}
                 className="text-[11px] font-semibold text-[#8f341b] dark:text-[#d49a3a] hover:underline cursor-pointer"
               >
-                {showCustomHexInput ? 'Hide Custom Hex' : '+ Custom Hex'}
+                {showCustomHexInput ? t.controls.customHexHide : t.controls.customHexAdd}
               </button>
             </div>
 
@@ -203,7 +206,7 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
                   type="submit"
                   className="px-3 py-1.5 rounded-lg bg-[#8f341b] dark:bg-[#d49a3a] text-[#fffaf0] dark:text-[#140e09] font-semibold text-xs cursor-pointer"
                 >
-                  Apply
+                  {t.controls.apply}
                 </button>
               </form>
             )}
@@ -223,8 +226,8 @@ export const AdvancedSearchFilters: React.FC<AdvancedSearchFiltersProps> = ({
                       backgroundColor: color.id === 'all' ? '#b89e78' : color.hex,
                       border: color.border ? `1px solid ${color.border}` : '1px solid rgba(36,22,11,0.2)',
                     }}
-                    title={color.name}
-                    aria-label={color.name}
+                    title={COLOR_LABELS[lang][color.id] || color.name}
+                    aria-label={COLOR_LABELS[lang][color.id] || color.name}
                   >
                     {isSelected && (
                       <Check

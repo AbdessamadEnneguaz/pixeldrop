@@ -3,6 +3,7 @@ import { WallpaperCard } from './WallpaperCard';
 import { Wallpaper } from '../types';
 import { Loader2, ArrowDown, ArrowUp } from 'lucide-react';
 import { CowboyHatIcon } from './WesternMotifs';
+import { useLanguage } from '../context/LanguageContext';
 
 interface MasonryGridProps {
   wallpapers: Wallpaper[];
@@ -39,6 +40,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
   strictOrientation = 'all',
   onOrientationMismatch,
 }) => {
+  const { t } = useLanguage();
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const loadingLockRef = useRef(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
@@ -225,17 +227,17 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
           <CowboyHatIcon className="w-9 h-6" />
         </div>
         <h3 className="font-western-display text-lg font-bold text-[#24160b] dark:text-[#f5ead6]">
-          No wallpapers found on this trail
+          {t.grid.emptyTitle}
         </h3>
         <p className="text-xs sm:text-sm text-[#5e432c] dark:text-[#b59d7d] max-w-sm leading-relaxed">
-          Try another genre or reset your filters to explore the full 4K wallpaper archive.
+          {t.grid.emptyDesc}
         </p>
         <button
           type="button"
           onClick={onResetSearch}
           className="western-btn-frame px-5 py-2.5 rounded-lg bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] border-2 border-[#6e2410] dark:border-[#f3d8a8]/60 text-xs font-semibold cursor-pointer shadow-sm"
         >
-          Reset Filters
+          {t.grid.resetFilters}
         </button>
       </div>
     );
@@ -272,7 +274,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
         {isLoadingMore ? (
           <div className="flex items-center gap-2.5 text-xs font-medium text-[#24160b] dark:text-[#f5ead6] bg-[#f8efe0] dark:bg-[#1d150e] px-5 py-2.5 rounded-xl border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-sm">
             <Loader2 className="w-4 h-4 animate-spin text-[#8f341b] dark:text-[#d49a3a]" />
-            <span>Loading more 4K wallpapers...</span>
+            <span>{t.grid.loadingMore}</span>
           </div>
         ) : hasMore ? (
           <button
@@ -280,12 +282,12 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
             onClick={triggerLoadMore}
             className="western-btn-frame group flex items-center gap-2 text-xs font-semibold text-[#24160b] dark:text-[#f5ead6] bg-[#f8efe0] hover:bg-[#eddcc0] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] px-6 py-2.5 rounded-xl border-2 border-[#c9b086] hover:border-[#8f341b] dark:border-[#3c2b1c] dark:hover:border-[#d49a3a] cursor-pointer shadow-sm whitespace-nowrap"
           >
-            <span>Load more wallpapers</span>
+            <span>{t.grid.loadMore}</span>
             <ArrowDown className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a] group-hover:translate-y-0.5 transition-transform" />
           </button>
         ) : (
           <div className="text-xs text-[#5e432c] dark:text-[#b59d7d] py-3 font-western-mono">
-            All {wallpapers.length.toLocaleString()} wallpapers loaded
+            {t.grid.allLoaded(wallpapers.length)}
           </div>
         )}
       </div>
@@ -295,12 +297,12 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label="Scroll back to top"
-          title="Back to top"
-          className="western-btn-frame fixed safe-bottom-float right-4 sm:right-5 z-30 px-3.5 py-2.5 rounded-xl bg-[#f8efe0]/95 hover:bg-[#fffaf0] dark:bg-[#1d150e]/95 dark:hover:bg-[#2a1e14] text-[#24160b] dark:text-[#f5ead6] border-2 border-[#8f341b] dark:border-[#d49a3a] shadow-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+          aria-label={t.grid.backToTopAria}
+          title={t.grid.backToTopAria}
+          className="western-btn-frame fixed safe-bottom-float end-4 sm:end-5 z-30 px-3.5 py-2.5 rounded-xl bg-[#f8efe0]/95 hover:bg-[#fffaf0] dark:bg-[#1d150e]/95 dark:hover:bg-[#2a1e14] text-[#24160b] dark:text-[#f5ead6] border-2 border-[#8f341b] dark:border-[#d49a3a] shadow-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
         >
           <ArrowUp className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
-          <span>Top</span>
+          <span>{t.grid.top}</span>
         </button>
       )}
     </div>

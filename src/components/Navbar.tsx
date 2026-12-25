@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Heart } from 'lucide-react';
+import { Heart, Languages } from 'lucide-react';
 import { CowboyHatIcon } from './WesternMotifs';
 import { WallpaperCategory } from '../types';
 import brandCrestIcon from '../assets/images/pixeldrop_brand_icon_1796327422864.jpg';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useLanguage } from '../context/LanguageContext';
 
 interface NavbarProps {
   activeTab: 'wallpapers' | 'favorites';
@@ -26,6 +27,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectCategory,
   onOpenPrivacyModal,
 }) => {
+  const { t, toggleLang } = useLanguage();
   const [logoFallback, setLogoFallback] = useState(false);
 
   // Keyboard shortcut '/' or 'Cmd+K' to focus hero search input
@@ -99,7 +101,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'border-transparent hover:text-[#24160b] dark:hover:text-[#f5ead6] hover:border-[#c9b086]'
             }`}
           >
-            Explore
+            {t.nav.explore}
           </button>
 
           <button
@@ -111,7 +113,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'border-transparent hover:text-[#24160b] dark:hover:text-[#f5ead6] hover:border-[#c9b086]'
             }`}
           >
-            Wild West
+            {t.nav.wildWest}
           </button>
 
           <button
@@ -123,7 +125,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'border-transparent hover:text-[#24160b] dark:hover:text-[#f5ead6] hover:border-[#c9b086]'
             }`}
           >
-            Nature
+            {t.nav.nature}
           </button>
 
           <button
@@ -135,7 +137,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'border-transparent hover:text-[#24160b] dark:hover:text-[#f5ead6] hover:border-[#c9b086]'
             }`}
           >
-            Minimal
+            {t.nav.minimal}
           </button>
 
           <button
@@ -143,12 +145,23 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={onOpenPrivacyModal}
             className="py-1 whitespace-nowrap shrink-0 border-b-2 border-transparent hover:text-[#24160b] dark:hover:text-[#f5ead6] hover:border-[#c9b086] transition-colors cursor-pointer"
           >
-            License
+            {t.nav.license}
           </button>
         </nav>
 
-        {/* Zone 3: In-app PWA install + Primary Saved Action */}
+        {/* Zone 3: Language Switch + In-app PWA install + Primary Saved Action */}
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            id="btn-lang-toggle"
+            type="button"
+            onClick={toggleLang}
+            aria-label={t.nav.switchLangAria}
+            title={t.nav.switchLangAria}
+            className="western-btn-frame px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 border-2 bg-[#f8efe0] hover:bg-[#eddcc0] dark:bg-[#1d150e] dark:hover:bg-[#2a1e14] text-[#24160b] dark:text-[#f5ead6] border-[#c9b086] hover:border-[#8f341b] dark:border-[#3c2b1c] dark:hover:border-[#d49a3a] shadow-xs"
+          >
+            <Languages className="w-3.5 h-3.5 text-[#8f341b] dark:text-[#d49a3a]" />
+            <span>{t.nav.switchToLang}</span>
+          </button>
           <PWAInstallButton />
           <button
             id="nav-tab-favorites"
@@ -157,7 +170,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               setActiveTab(activeTab === 'favorites' ? 'wallpapers' : 'favorites');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className={`western-btn-frame px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 border-2 shadow-xs ${
+            className={`western-btn-frame px-3.5 sm:px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 border-2 shadow-xs ${
               activeTab === 'favorites'
                 ? 'bg-[#8f341b] dark:bg-[#d49a3a] text-[#fffaf0] dark:text-[#140e09] border-[#6e2410] dark:border-[#f3d8a8]'
                 : 'bg-[#4a2c18] hover:bg-[#5e3920] dark:bg-[#d49a3a] dark:hover:bg-[#e2ac4d] text-[#f8efe0] dark:text-[#140e09] border-[#24160b] dark:border-[#f3d8a8]/60'
@@ -168,7 +181,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 favoritesCount > 0 ? 'fill-current' : ''
               }`}
             />
-            <span>Saved{favoritesCount > 0 ? ` (${favoritesCount})` : ''}</span>
+            <span>{t.nav.saved}{favoritesCount > 0 ? ` (${favoritesCount})` : ''}</span>
           </button>
         </div>
       </div>
