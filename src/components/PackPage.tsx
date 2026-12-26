@@ -79,8 +79,10 @@ const PREVIEW_CARDS: PreviewCardItem[] = [
   },
 ];
 
+const DEFAULT_CPAGRIP_PACK_URL = 'https://installyourfiles.com/1925240';
+
 function getSafeCpaUrl(): string {
-  const raw = (import.meta.env.VITE_CPAGRIP_PACK_URL || '').trim();
+  const raw = (import.meta.env.VITE_CPAGRIP_PACK_URL || DEFAULT_CPAGRIP_PACK_URL).trim();
   if (!raw) return '#';
   try {
     const parsed = new URL(raw);
