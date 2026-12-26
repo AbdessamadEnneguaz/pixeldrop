@@ -15,6 +15,7 @@ interface NavbarProps {
   selectedCategory?: WallpaperCategory;
   onSelectCategory?: (category: WallpaperCategory) => void;
   onOpenPrivacyModal: () => void;
+  onOpenPack?: () => void;
   onOpenNextjsModal?: () => void;
 }
 
@@ -26,6 +27,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   selectedCategory = 'all',
   onSelectCategory,
   onOpenPrivacyModal,
+  onOpenPack,
 }) => {
   const { t, toggleLang } = useLanguage();
   const [logoFallback, setLogoFallback] = useState(false);
@@ -147,6 +149,20 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             {t.nav.license}
           </button>
+
+          <a
+            id="nav-link-pack"
+            href="/pack"
+            onClick={(e) => {
+              if (onOpenPack) {
+                e.preventDefault();
+                onOpenPack();
+              }
+            }}
+            className="py-1 whitespace-nowrap shrink-0 border-b-2 border-transparent hover:text-[#8f341b] dark:hover:text-[#d49a3a] hover:border-[#8f341b] dark:hover:border-[#d49a3a] transition-colors cursor-pointer"
+          >
+            {t.nav.pack}
+          </a>
         </nav>
 
         {/* Zone 3: Language Switch + In-app PWA install + Primary Saved Action */}

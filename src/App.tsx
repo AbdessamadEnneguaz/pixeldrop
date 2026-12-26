@@ -37,6 +37,7 @@ import { FloatingApkBadge } from './components/FloatingApkBadge';
 import { ApkDownloadModal } from './components/ApkDownloadModal';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PackPage } from './components/PackPage';
 import { Heart, Search, X } from 'lucide-react';
 import { useLanguage } from './context/LanguageContext';
 import { COLLECTION_LABELS } from './i18n/translations';
@@ -75,8 +76,14 @@ function readInitialUrlParam(key: string): string {
   }
 }
 
+function isPackRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname.replace(/\/+$/, '') === '/pack';
+}
+
 export default function App() {
   const { lang, t } = useLanguage();
+  const [isPackPage, setIsPackPage] = useState<boolean>(isPackRoute);
   const {
     resolvedTheme,
     isDark,
@@ -196,9 +203,14 @@ export default function App() {
     }
   }, [wallpapers]);
 
-  // Listen for browser back/forward navigation between /wallpapers/:slug collections
+  // Listen for browser back/forward navigation between /, /pack, and /wallpapers/:slug collections
   useEffect(() => {
     const onPopState = () => {
+      if (isPackRoute()) {
+        setIsPackPage(true);
+        return;
+      }
+      setIsPackPage(false);
       const col = getCollectionByPath(window.location.pathname);
       if (col) {
         setActiveCollection(col);
@@ -214,7 +226,30 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  const navigateToPack = useCallback(() => {
+    setIsPackPage(true);
+    try {
+      window.history.pushState(null, '', '/pack');
+    } catch {
+      // Ignore history errors in restricted contexts
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const navigateHomeFromPack = useCallback(() => {
+    setIsPackPage(false);
+    setActiveCollection(null);
+    setActiveTab('wallpapers');
+    try {
+      window.history.pushState(null, '', '/');
+    } catch {
+      // Ignore history errors in restricted contexts
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const navigateToCollection = useCallback((col: SeoCollection) => {
+    setIsPackPage(false);
     setActiveCollection(col);
     setSelectedCategory(col.category);
     setDeviceMode(col.deviceMode);
@@ -232,6 +267,7 @@ export default function App() {
 
   // Dynamic SEO title, description, canonical URL, and OpenGraph sync
   useEffect(() => {
+    if (isPackPage) return;
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const catLabel = CATEGORY_SEO_LABELS[selectedCategory] || 'Ultra HD';
     const orientLabel =
@@ -290,7 +326,7 @@ export default function App() {
 
     const canonicalEl = document.querySelector('link[rel="canonical"]');
     if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
-  }, [activeCollection, selectedCategory, deviceMode, orientation, debouncedSearch]);
+  }, [isPackPage, activeCollection, selectedCategory, deviceMode, orientation, debouncedSearch]);
 
   // Initial and Category/Search/Color/Resolution load (cancels stale requests so older fetches never overwrite new searches)
   const loadInitialWallpapers = useCallback(async () => {
@@ -343,11 +379,12 @@ export default function App() {
   }, [selectedCategory, debouncedSearch, selectedColor, selectedResolution, orientation, deviceMode]);
 
   useEffect(() => {
+    if (isPackPage) return;
     loadInitialWallpapers();
     return () => {
       abortControllerRef.current?.abort();
     };
-  }, [loadInitialWallpapers]);
+  }, [isPackPage, loadInitialWallpapers]);
 
   // High-performance Infinite Scroll Handler (guarded by activeRequestIdRef so old pages never append to a new search)
   const handleLoadMore = useCallback(async () => {
@@ -512,6 +549,25 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  if (isPackPage) {
+    return (
+      <>
+        <PackPage
+          onNavigateHome={navigateHomeFromPack}
+          onOpenLegal={(tab) => {
+            setLegalModalTab(tab);
+            setIsPrivacyModalOpen(true);
+          }}
+        />
+        <PrivacyAdSenseModal
+          isOpen={isPrivacyModalOpen}
+          onClose={() => setIsPrivacyModalOpen(false)}
+          initialTab={legalModalTab}
+        />
+      </>
+    );
+  }
+
   return (
     <div
       className={`min-h-screen min-h-dvh w-full max-w-full overflow-x-clip relative ${
@@ -547,6 +603,7 @@ export default function App() {
           setLegalModalTab('terms');
           setIsPrivacyModalOpen(true);
         }}
+        onOpenPack={navigateToPack}
         onOpenNextjsModal={() => setIsNextjsModalOpen(true)}
       />
 
@@ -792,6 +849,7 @@ export default function App() {
           setIsPrivacyModalOpen(true);
         }}
         onOpenApkModal={() => setIsApkModalOpen(true)}
+        onOpenPack={navigateToPack}
       />
 
       {/* 4K Wallpaper Modal */}

@@ -15,6 +15,7 @@ interface FooterProps {
   onOpenFavorites?: () => void;
   onOpenLegal?: (tab: LegalTab) => void;
   onOpenApkModal?: () => void;
+  onOpenPack?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -23,6 +24,7 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenFavorites,
   onOpenLegal,
   onOpenApkModal,
+  onOpenPack,
 }) => {
   const { lang, t } = useLanguage();
   const currentYear = new Date().getFullYear();
@@ -131,6 +133,20 @@ export const Footer: React.FC<FooterProps> = ({
                 >
                   {t.footer.saved}
                 </button>
+              </li>
+              <li>
+                <a
+                  href="/pack"
+                  onClick={(e) => {
+                    if (onOpenPack) {
+                      e.preventDefault();
+                      onOpenPack();
+                    }
+                  }}
+                  className="hover:text-[#8f341b] dark:hover:text-[#d49a3a] transition-colors cursor-pointer"
+                >
+                  {t.nav.pack}
+                </a>
               </li>
               <li>
                 <button
