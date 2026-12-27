@@ -30,7 +30,15 @@ async function startServer() {
   const wallhavenQueryCache = new Map<string, { items: any[]; expiresAt: number }>();
   let wallhavenCooldownUntil = 0;
 
-  const fastFetch = async (url: string, init: RequestInit = {}, timeoutMs = 3200): Promise<Response> => {
+  const isAbortError = (err: unknown): boolean =>
+    Boolean(
+      err &&
+        typeof err === 'object' &&
+        ((err as { name?: string }).name === 'AbortError' ||
+          String((err as { message?: string }).message || '').toLowerCase().includes('aborted'))
+    );
+
+  const fastFetch = async (url: string, init: RequestInit = {}, timeoutMs = 2600): Promise<Response> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -222,9 +230,11 @@ async function startServer() {
           const url = `https://wallhaven.cc/api/v1/search?${keyParam}q=${encodeURIComponent(
             wQuery
           )}&purity=100&sorting=${sortingMode}${categoriesParam}${ratioParam}&page=${p}`;
-          const resp = await fastFetch(url, {
-            headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' },
-          });
+          const resp = await fastFetch(
+            url,
+            { headers: { 'User-Agent': 'PixelDrop-WallpaperApp/3.0', Accept: 'application/json' } },
+            2400
+          );
           if (resp.status === 429) {
             const retrySec = parseInt(resp.headers.get('retry-after') || '25', 10) || 25;
             wallhavenCooldownUntil = Date.now() + Math.min(Math.max(retrySec, 10), 60) * 1000;
@@ -278,6 +288,11 @@ async function startServer() {
           }
           return mapped.slice(0, count);
         } catch (e) {
+          if (isAbortError(e)) {
+            // Brief cooldown when Wallhaven times out so concurrent/repeat searches return fast
+            wallhavenCooldownUntil = Date.now() + 20 * 1000;
+            return [];
+          }
           console.error('[Express] Wallhaven error:', e);
           return [];
         }
@@ -336,7 +351,9 @@ async function startServer() {
             };
           });
         } catch (e) {
-          console.error('[Express] Pixabay error:', e);
+          if (!isAbortError(e)) {
+            console.error('[Express] Pixabay error:', e);
+          }
           return [];
         }
       };
@@ -398,7 +415,9 @@ async function startServer() {
             };
           });
         } catch (e) {
-          console.error('[Express] Unsplash error:', e);
+          if (!isAbortError(e)) {
+            console.error('[Express] Unsplash error:', e);
+          }
           return [];
         }
       };
@@ -466,7 +485,9 @@ async function startServer() {
             };
           });
         } catch (e) {
-          console.error('[Express] Pexels error:', e);
+          if (!isAbortError(e)) {
+            console.error('[Express] Pexels error:', e);
+          }
           return [];
         }
       };
