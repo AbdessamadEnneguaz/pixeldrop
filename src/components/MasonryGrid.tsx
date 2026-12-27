@@ -67,6 +67,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
   const [showBackToTop, setShowBackToTop] = useState(false);
 
   const [columnCount, setColumnCount] = useState<number>(getColumnCount);
+  const favoritesSet = useMemo(() => new Set(favorites), [favorites]);
 
   const placementCacheRef = useRef<PlacementCache>({
     columnCount,
@@ -225,7 +226,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
               return (
                 <div
                   key={brickIdx}
-                  className={`w-full ${ratioClass} rounded-2xl bg-gradient-to-br from-[#17171d] via-[#1d1d25] to-[#131318] animate-pulse`}
+                  className={`w-full ${ratioClass} rounded-2xl bg-[#18181f] border border-[#202028]`}
                 />
               );
             })}
@@ -269,9 +270,10 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
               <WallpaperCard
                 key={wallpaper.id}
                 wallpaper={wallpaper}
-                priority={globalIndex < 18}
+                priority={globalIndex < 6}
+                eagerLoad={globalIndex < 12}
                 strictOrientation={strictOrientation}
-                isFavorite={favorites.includes(wallpaper.id)}
+                isFavorite={favoritesSet.has(wallpaper.id)}
                 onSelect={onSelect}
                 onToggleFavorite={onToggleFavorite}
                 onImageDead={onImageDead}

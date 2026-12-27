@@ -84,13 +84,51 @@ export const TRENDING_CURATED_QUERIES = [
 ] as const;
 
 /**
- * Downgrades i.pinimg.com URLs to /736x/ for ultra-fast masonry grid previews
+ * Converts i.pinimg.com URLs to fast grid thumbnail sizes (/474x/ on mobile, /736x/ on desktop)
  * while never affecting the full-resolution /originals/ download URL.
  */
-export function toPinterestGridThumb(url?: string | null): string | null {
+export function toPinterestGridThumb(
+  url?: string | null,
+  size: '474x' | '736x' = '736x'
+): string | null {
   if (!url || typeof url !== 'string') return null;
   if (!url.includes('i.pinimg.com')) return url;
-  return url.replace(/\/(originals|1200x|474x|236x|170x)\//i, '/736x/');
+  return url.replace(/\/(originals|1200x|736x|564x|474x|236x|170x)\//i, `/${size}/`);
+}
+
+/**
+ * Optimizes Unsplash thumbnail URLs for crisp, lightweight grid previews.
+ */
+export function toFastGridThumb(url?: string | null, isMobile = false): string | null {
+  if (!url || typeof url !== 'string') return null;
+  if (url.includes('i.pinimg.com')) {
+    return toPinterestGridThumb(url, isMobile ? '474x' : '736x');
+  }
+  if (url.includes('images.unsplash.com')) {
+    try {
+      const parsed = new URL(url);
+      parsed.searchParams.set('w', isMobile ? '480' : '680');
+      parsed.searchParams.set('q', '75');
+      parsed.searchParams.set('fm', 'webp');
+      parsed.searchParams.set('fit', 'max');
+      return parsed.toString();
+    } catch {
+      return url;
+    }
+  }
+  return url;
+}
+
+/**
+ * Returns true if a URL points to a full-resolution multi-MB master file
+ * that should NOT be pulled inside small masonry grid cards.
+ */
+export function isHeavyOriginalUrl(url?: string | null): boolean {
+  if (!url) return false;
+  return (
+    url.includes('i.pinimg.com/originals/') ||
+    url.includes('w.wallhaven.cc/full/')
+  );
 }
 
 /**

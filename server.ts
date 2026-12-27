@@ -734,6 +734,12 @@ async function startServer() {
     'pinimg.com',
   ];
 
+  // Bounded in-memory LRU cache for fast repeat thumbnail delivery (max ~120 entries, <=260KB each)
+  const imageProxyCache = new Map<string, { buf: Buffer; contentType: string; expiresAt: number }>();
+  const IMAGE_PROXY_CACHE_MAX = 120;
+  const IMAGE_PROXY_MAX_CACHE_BYTES = 260 * 1024;
+  const IMAGE_PROXY_CACHE_TTL_MS = 10 * 60 * 1000;
+
   app.get('/api/image-proxy', async (req, res) => {
     try {
       const targetUrl = (req.query.url as string)?.trim();
@@ -753,6 +759,18 @@ async function startServer() {
       );
       if (!isAllowed) {
         return res.status(403).send('Disallowed image host');
+      }
+
+      const cached = imageProxyCache.get(targetUrl);
+      if (cached && Date.now() < cached.expiresAt) {
+        // Refresh LRU order
+        imageProxyCache.delete(targetUrl);
+        imageProxyCache.set(targetUrl, cached);
+        res.setHeader('Content-Type', cached.contentType);
+        res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=2592000');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('X-Proxy-Cache', 'HIT');
+        return res.send(cached.buf);
       }
 
       const headers: Record<string, string> = {
@@ -775,19 +793,26 @@ async function startServer() {
 
       const candidates: string[] = [targetUrl];
       if (hostname.includes('pinimg.com')) {
+        const lower = targetUrl.toLowerCase();
         if (targetUrl.includes('/originals/')) {
-          if (targetUrl.toLowerCase().endsWith('.jpg')) {
+          if (lower.endsWith('.jpg')) {
             candidates.push(targetUrl.replace(/\.jpg$/i, '.png'));
             candidates.push(targetUrl.replace(/\.jpg$/i, '.webp'));
           }
           candidates.push(targetUrl.replace('/originals/', '/736x/'));
           candidates.push(targetUrl.replace('/originals/', '/474x/'));
-        } else if (targetUrl.includes('/474x/')) {
-          candidates.push(targetUrl.replace('/474x/', '/736x/'));
-          candidates.push(targetUrl.replace('/474x/', '/236x/'));
         } else if (targetUrl.includes('/736x/')) {
           candidates.push(targetUrl.replace('/736x/', '/474x/'));
+          if (lower.endsWith('.jpg')) {
+            candidates.push(targetUrl.replace(/\.jpg$/i, '.png'));
+          }
           candidates.push(targetUrl.replace('/736x/', '/236x/'));
+        } else if (targetUrl.includes('/474x/')) {
+          candidates.push(targetUrl.replace('/474x/', '/736x/'));
+          if (lower.endsWith('.jpg')) {
+            candidates.push(targetUrl.replace(/\.jpg$/i, '.png'));
+          }
+          candidates.push(targetUrl.replace('/474x/', '/236x/'));
         }
       }
 
@@ -796,13 +821,24 @@ async function startServer() {
       let lastStatus = 502;
 
       for (const candidateUrl of candidates) {
-        let upstream = await fastFetch(candidateUrl, { headers }, 8000);
-        if (!upstream.ok && headers['Referer']) {
-          upstream = await fastFetch(
-            candidateUrl,
-            { headers: { 'User-Agent': headers['User-Agent'], Accept: headers['Accept'] } },
-            8000
-          );
+        let upstream: Response;
+        try {
+          upstream = await fastFetch(candidateUrl, { headers }, 4000);
+        } catch {
+          lastStatus = 504;
+          continue;
+        }
+        // Only retry without Referer on hotlink/auth rejections — never double-wait on 404s
+        if ((upstream.status === 401 || upstream.status === 403) && headers['Referer']) {
+          try {
+            upstream = await fastFetch(
+              candidateUrl,
+              { headers: { 'User-Agent': headers['User-Agent'], Accept: headers['Accept'] } },
+              3500
+            );
+          } catch {
+            continue;
+          }
         }
         lastStatus = upstream.status;
         if (!upstream.ok) continue;
@@ -819,9 +855,22 @@ async function startServer() {
         return res.status(lastStatus >= 400 ? lastStatus : 502).send('Upstream image unavailable');
       }
 
+      if (finalBuffer.byteLength > 0 && finalBuffer.byteLength <= IMAGE_PROXY_MAX_CACHE_BYTES) {
+        if (imageProxyCache.size >= IMAGE_PROXY_CACHE_MAX) {
+          const oldestKey = imageProxyCache.keys().next().value;
+          if (oldestKey) imageProxyCache.delete(oldestKey);
+        }
+        imageProxyCache.set(targetUrl, {
+          buf: finalBuffer,
+          contentType: finalContentType,
+          expiresAt: Date.now() + IMAGE_PROXY_CACHE_TTL_MS,
+        });
+      }
+
       res.setHeader('Content-Type', finalContentType);
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=2592000');
       res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('X-Proxy-Cache', 'MISS');
       return res.send(finalBuffer);
     } catch (err) {
       console.error('Error in /api/image-proxy:', err);

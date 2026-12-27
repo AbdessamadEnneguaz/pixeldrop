@@ -121,6 +121,10 @@ export default function App() {
   const isFetchingRef = useRef(false);
   const activeRequestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const pendingBufferRef = useRef<Wallpaper[]>([]);
+  const remoteHasMoreRef = useRef(true);
+  const INITIAL_VISIBLE_BATCH = 28;
+  const SCROLL_REVEAL_BATCH = 24;
 
   // Modals state
   const [selectedWallpaper, setSelectedWallpaper] = useState<Wallpaper | null>(null);
@@ -298,13 +302,18 @@ export default function App() {
     setWallpapers([]);
     setDeadImageIds(new Set());
     setMismatchedOrientationIds(new Set());
+    pendingBufferRef.current = [];
+    remoteHasMoreRef.current = true;
     setPage(1);
 
     try {
       const res = await fetchFeedBatch(1, controller.signal);
       if (reqId !== activeRequestIdRef.current || controller.signal.aborted) return;
-      setWallpapers(res.wallpapers);
-      setHasMore(res.hasMore);
+      remoteHasMoreRef.current = res.hasMore;
+      const initialSlice = res.wallpapers.slice(0, INITIAL_VISIBLE_BATCH);
+      pendingBufferRef.current = res.wallpapers.slice(INITIAL_VISIBLE_BATCH);
+      setWallpapers(initialSlice);
+      setHasMore(pendingBufferRef.current.length > 0 || res.hasMore);
     } catch (err: any) {
       if (err?.name === 'AbortError' || controller.signal.aborted || reqId !== activeRequestIdRef.current) {
         return;
@@ -326,9 +335,26 @@ export default function App() {
     };
   }, [isPackPage, loadInitialWallpapers]);
 
-  // Infinite scroll pagination
+  // Infinite scroll pagination (drains local buffer in 0ms before requesting next page)
   const handleLoadMore = useCallback(async () => {
     if (isFetchingRef.current || !hasMore) return;
+
+    if (pendingBufferRef.current.length > 0) {
+      const nextSlice = pendingBufferRef.current.splice(0, SCROLL_REVEAL_BATCH);
+      setWallpapers((prev) => {
+        const seen = new Set(prev.map((w) => w.id));
+        const uniqueNext = nextSlice.filter((w) => !seen.has(w.id));
+        return [...prev, ...uniqueNext];
+      });
+      setHasMore(pendingBufferRef.current.length > 0 || remoteHasMoreRef.current);
+      return;
+    }
+
+    if (!remoteHasMoreRef.current) {
+      setHasMore(false);
+      return;
+    }
+
     const reqId = activeRequestIdRef.current;
     const controller = abortControllerRef.current;
     if (!controller) return;
@@ -340,14 +366,18 @@ export default function App() {
     try {
       const res = await fetchFeedBatch(nextPage, controller.signal);
       if (reqId !== activeRequestIdRef.current || controller.signal.aborted) return;
+      remoteHasMoreRef.current = res.hasMore;
       if (res.wallpapers.length > 0) {
+        const immediate = res.wallpapers.slice(0, SCROLL_REVEAL_BATCH);
+        const buffered = res.wallpapers.slice(SCROLL_REVEAL_BATCH);
+        pendingBufferRef.current = buffered;
         setWallpapers((prev) => {
           const seen = new Set(prev.map((w) => w.id));
-          const uniqueNext = res.wallpapers.filter((w) => !seen.has(w.id));
+          const uniqueNext = immediate.filter((w) => !seen.has(w.id));
           return [...prev, ...uniqueNext];
         });
         setPage(nextPage);
-        setHasMore(res.hasMore);
+        setHasMore(buffered.length > 0 || res.hasMore);
       } else {
         setHasMore(false);
       }

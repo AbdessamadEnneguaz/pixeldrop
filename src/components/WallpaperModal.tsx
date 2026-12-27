@@ -133,6 +133,15 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
     wallpaper?.rawSrc?.medium,
   ]);
 
+  const cachedThumbPreview = useMemo(() => {
+    if (!wallpaper) return null;
+    const raw =
+      toPinterestGridThumb(wallpaper.rawSrc?.medium || wallpaper.thumbUrl || wallpaper.imageUrl) ||
+      wallpaper.rawSrc?.large ||
+      null;
+    return raw && raw.startsWith('http') ? raw : null;
+  }, [wallpaper?.id, wallpaper?.rawSrc?.medium, wallpaper?.rawSrc?.large, wallpaper?.thumbUrl, wallpaper?.imageUrl]);
+
   const [modalSrcIdx, setModalSrcIdx] = useState(0);
   const modalImgSrc = modalCandidates[modalSrcIdx] || null;
 
@@ -418,6 +427,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                     <img
                       src={modalImgSrc}
                       alt={wallpaper.title}
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onLoad={() => setImageLoaded(true)}
                       onError={() => {
@@ -433,6 +443,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                     <img
                       src={modalImgSrc}
                       alt={wallpaper.title}
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onLoad={() => setImageLoaded(true)}
                       onError={() => {
@@ -443,20 +454,32 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                   )}
                 </div>
               ) : (
-                modalImgSrc && (
-                  <img
-                    src={modalImgSrc}
-                    alt={wallpaper.title}
-                    referrerPolicy="no-referrer"
-                    onLoad={() => setImageLoaded(true)}
-                    onError={() => {
-                      if (modalSrcIdx + 1 < modalCandidates.length) setModalSrcIdx((i) => i + 1);
-                    }}
-                    className={`max-h-[72vh] w-auto max-w-full rounded-2xl object-contain transition-opacity duration-200 ${
-                      imageLoaded ? 'opacity-100' : 'opacity-0'
-                    }`}
-                  />
-                )
+                <div className="relative flex items-center justify-center max-w-full">
+                  {!imageLoaded && cachedThumbPreview && (
+                    <img
+                      src={cachedThumbPreview}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      className="max-h-[72vh] w-auto max-w-full rounded-2xl object-contain"
+                    />
+                  )}
+                  {modalImgSrc && (
+                    <img
+                      src={modalImgSrc}
+                      alt={wallpaper.title}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onLoad={() => setImageLoaded(true)}
+                      onError={() => {
+                        if (modalSrcIdx + 1 < modalCandidates.length) setModalSrcIdx((i) => i + 1);
+                      }}
+                      className={`max-h-[72vh] w-auto max-w-full rounded-2xl object-contain transition-opacity duration-150 ${
+                        !imageLoaded && cachedThumbPreview ? 'absolute inset-0 m-auto opacity-0' : imageLoaded ? 'opacity-100' : 'opacity-0'
+                      }`}
+                    />
+                  )}
+                </div>
               )}
 
               {/* Subtle Preview Mode Switch */}
@@ -682,7 +705,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                 ].map((cls, i) => (
                   <div
                     key={i}
-                    className={`w-full ${cls} rounded-2xl bg-[#18181f] animate-pulse`}
+                    className={`w-full ${cls} rounded-2xl bg-[#18181f] border border-[#202028]`}
                   />
                 ))}
               </div>

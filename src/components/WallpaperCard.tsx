@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Download, Heart, Check, RefreshCw, Image as ImageIcon } from 'lucide-react';
 import { Wallpaper } from '../types';
 import {
@@ -6,12 +6,18 @@ import {
   getDefaultDownloadResolution,
 } from '../utils/downloadHelper';
 import { MONETAG_DIRECT_LINK, isSponsorUnlocked, markSponsorUnlocked } from '../utils/monetagSponsor';
-import { getCardBadgeLabel, toPinterestGridThumb } from '../utils/pinterestFeed';
+import {
+  getCardBadgeLabel,
+  isHeavyOriginalUrl,
+  toFastGridThumb,
+  toPinterestGridThumb,
+} from '../utils/pinterestFeed';
 
 interface WallpaperCardProps {
   wallpaper: Wallpaper;
   isFavorite: boolean;
   priority?: boolean;
+  eagerLoad?: boolean;
   strictOrientation?: 'landscape' | 'portrait' | 'all';
   onSelect: (wallpaper: Wallpaper, initialPreviewMode?: 'raw' | 'phone' | 'desktop') => void;
   onToggleFavorite: (id: string, e: React.MouseEvent) => void;
@@ -19,48 +25,64 @@ interface WallpaperCardProps {
   onOrientationMismatch?: (id: string) => void;
 }
 
-export const WallpaperCard: React.FC<WallpaperCardProps> = ({
+const isCompactViewport = () =>
+  typeof window !== 'undefined' && window.innerWidth < 640;
+
+const WallpaperCardInner: React.FC<WallpaperCardProps> = ({
   wallpaper,
   isFavorite,
   priority = false,
+  eagerLoad = false,
   strictOrientation = 'all',
   onSelect,
   onToggleFavorite,
   onImageDead,
   onOrientationMismatch,
 }) => {
-  // Prioritize /736x/ for fast Pinterest grid thumbnails while preserving full /originals/ for downloads
+  // Fast, lightweight grid candidates only — never pull multi-MB /originals/ or w.wallhaven.cc/full/ into grid tiles
   const candidateSources = useMemo(() => {
-    const raw = [
-      toPinterestGridThumb(wallpaper?.rawSrc?.medium),
-      toPinterestGridThumb(wallpaper?.thumbUrl),
-      toPinterestGridThumb(wallpaper?.rawSrc?.large),
-      toPinterestGridThumb(wallpaper?.imageUrl),
+    const mobile = isCompactViewport();
+    const rawPool = [
+      wallpaper?.rawSrc?.medium,
+      wallpaper?.thumbUrl,
+      wallpaper?.imageUrl,
+      wallpaper?.rawSrc?.large,
       wallpaper?.rawSrc?.small,
       wallpaper?.url,
     ].filter((u): u is string => Boolean(u && typeof u === 'string' && u.startsWith('http')));
 
-    const deduped = Array.from(new Set(raw));
+    const lightThumbs = rawPool
+      .map((u) => toFastGridThumb(u, mobile))
+      .filter((u): u is string => Boolean(u && !isHeavyOriginalUrl(u)));
+
+    const baseList = lightThumbs.length > 0 ? lightThumbs : rawPool.slice(0, 1);
+    const deduped = Array.from(new Set(baseList));
     if (deduped.length === 0) return [];
 
     const ordered: string[] = [];
-    for (const url of deduped.slice(0, 3)) {
-      const isPixabayTemp = url.includes('pixabay.com/get/');
-      const proxied = `/api/image-proxy?url=${encodeURIComponent(url)}`;
-      if (isPixabayTemp) {
-        ordered.push(proxied);
-        ordered.push(url);
-      } else {
-        ordered.push(url);
-        ordered.push(proxied);
+    const primary = deduped[0];
+    const proxiedPrimary = `/api/image-proxy?url=${encodeURIComponent(primary)}`;
+
+    if (primary.includes('pixabay.com/get/')) {
+      ordered.push(proxiedPrimary, primary);
+    } else {
+      ordered.push(primary, proxiedPrimary);
+    }
+
+    // Add one fast alternate Pinterest size (/474x/ on desktop or /736x/ on mobile) if available
+    if (primary.includes('i.pinimg.com/')) {
+      const altSize = mobile ? '736x' : '474x';
+      const alt = toPinterestGridThumb(primary, altSize);
+      if (alt && alt !== primary) {
+        ordered.push(alt);
+        ordered.push(`/api/image-proxy?url=${encodeURIComponent(alt)}`);
       }
+    } else if (deduped[1] && deduped[1] !== primary) {
+      ordered.push(deduped[1]);
+      ordered.push(`/api/image-proxy?url=${encodeURIComponent(deduped[1])}`);
     }
 
-    if (wallpaper?.url && wallpaper.url.startsWith('http') && !deduped.slice(0, 3).includes(wallpaper.url)) {
-      ordered.push(`/api/image-proxy?url=${encodeURIComponent(wallpaper.url)}`);
-    }
-
-    return Array.from(new Set(ordered));
+    return Array.from(new Set(ordered)).slice(0, 4);
   }, [
     wallpaper?.id,
     wallpaper?.rawSrc?.medium,
@@ -74,7 +96,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
   const [sourceIndex, setSourceIndex] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
   const [allFailed, setAllFailed] = useState(candidateSources.length === 0);
-  const [isNearViewport, setIsNearViewport] = useState(priority);
+  const [isNearViewport, setIsNearViewport] = useState(priority || eagerLoad);
   const [quickDownloading, setQuickDownloading] = useState(false);
   const [, setSponsorTick] = useState(0);
   const cardRef = useRef<HTMLElement | null>(null);
@@ -84,7 +106,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
   const currentSrc = candidateSources[sourceIndex] || null;
 
   useEffect(() => {
-    if (priority) {
+    if (priority || eagerLoad) {
       setIsNearViewport(true);
       return;
     }
@@ -100,11 +122,11 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
           observer.disconnect();
         }
       },
-      { rootMargin: '900px 0px', threshold: 0 }
+      { rootMargin: '420px 0px', threshold: 0 }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [priority, wallpaper?.id]);
+  }, [priority, eagerLoad, wallpaper?.id]);
 
   useEffect(() => {
     setSourceIndex(0);
@@ -112,15 +134,18 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     setIsLoaded(false);
   }, [wallpaper?.id, candidateSources.length]);
 
-  useEffect(() => {
-    const img = imgRef.current;
+  // Fast callback ref to paint cached images immediately with zero flash
+  const setImageElement = useCallback((img: HTMLImageElement | null) => {
+    imgRef.current = img;
     if (img && img.complete && img.naturalWidth > 0) {
       setIsLoaded(true);
     }
-  }, [currentSrc]);
+  }, []);
 
+  // Tight stall watchdog: fail over quickly (3.5s direct, 5s proxied) instead of stalling 9s per attempt
   useEffect(() => {
     if (!isNearViewport || isLoaded || allFailed || !currentSrc) return;
+    const timeoutMs = currentSrc.startsWith('/api/image-proxy') ? 5000 : 3500;
     const timer = window.setTimeout(() => {
       setSourceIndex((prev) => {
         if (prev + 1 < candidateSources.length) {
@@ -129,7 +154,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
         setAllFailed(true);
         return prev;
       });
-    }, 9000);
+    }, timeoutMs);
     return () => window.clearTimeout(timer);
   }, [isNearViewport, currentSrc, isLoaded, allFailed, candidateSources.length]);
 
@@ -150,14 +175,16 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     return () => window.removeEventListener('online', handleOnline);
   }, [allFailed]);
 
-  const handleImageError = () => {
+  const handleImageError = useCallback(() => {
     setIsLoaded(false);
-    if (sourceIndex + 1 < candidateSources.length) {
-      setSourceIndex((prev) => prev + 1);
-    } else {
+    setSourceIndex((prev) => {
+      if (prev + 1 < candidateSources.length) {
+        return prev + 1;
+      }
       setAllFailed(true);
-    }
-  };
+      return prev;
+    });
+  }, [candidateSources.length]);
 
   const handleRetryImage = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -210,9 +237,12 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
         className="relative w-full overflow-hidden bg-[#16161c]"
         style={{ aspectRatio: aspectRatioValue }}
       >
-        {/* Minimal dark masonry brick skeleton while decoding */}
+        {/* Lightweight static dark brick placeholder (avoids GPU drain from 50+ simultaneous pulse animations) */}
         {!isLoaded && !allFailed && (
-          <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-[#191920] via-[#1f1f28] to-[#15151a] animate-pulse pointer-events-none" />
+          <div
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            style={{ backgroundColor: wallpaper.color && wallpaper.color !== '#18181b' ? wallpaper.color : '#18181f' }}
+          />
         )}
 
         {/* Styled fallback if all CDNs fail */}
@@ -231,12 +261,14 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
         )}
 
         {/* Sharp Natural-Aspect Wallpaper Image */}
-        {currentSrc && !allFailed && (isNearViewport || priority) && (
+        {currentSrc && !allFailed && isNearViewport && (
           <img
-            ref={imgRef}
+            ref={setImageElement}
             src={currentSrc}
             alt={altText}
-            loading={priority ? 'eager' : 'lazy'}
+            width={wallpaper.width || undefined}
+            height={wallpaper.height || undefined}
+            loading={priority || eagerLoad ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
             sizes="(max-width: 639px) 50vw, (max-width: 859px) 33vw, (max-width: 1119px) 25vw, (max-width: 1399px) 20vw, 17vw"
@@ -259,7 +291,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
               }
             }}
             onError={handleImageError}
-            className={`w-full h-full object-cover transition-all duration-300 group-hover:scale-[1.025] ${
+            className={`w-full h-full object-cover transition-opacity duration-150 sm:group-hover:scale-[1.025] sm:transition-transform sm:duration-200 ${
               isLoaded ? 'opacity-100' : 'opacity-0'
             }`}
           />
@@ -274,7 +306,7 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
           onClick={(e) => onToggleFavorite(wallpaper.id, e)}
           aria-label={isFavorite ? 'Remove from saved' : 'Save wallpaper'}
           title={isFavorite ? 'Remove from saved' : 'Save wallpaper'}
-          className={`absolute top-2.5 start-2.5 z-20 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 ${
+          className={`absolute top-2.5 start-2.5 z-20 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-opacity duration-150 ${
             isFavorite
               ? 'bg-[#e11d48] text-white opacity-100 shadow-md'
               : 'hidden sm:flex bg-black/55 hover:bg-black/80 text-white backdrop-blur-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
@@ -345,3 +377,13 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     </article>
   );
 };
+
+export const WallpaperCard = React.memo(
+  WallpaperCardInner,
+  (prev, next) =>
+    prev.wallpaper.id === next.wallpaper.id &&
+    prev.isFavorite === next.isFavorite &&
+    prev.priority === next.priority &&
+    prev.eagerLoad === next.eagerLoad &&
+    prev.strictOrientation === next.strictOrientation
+);
