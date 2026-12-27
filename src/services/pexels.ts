@@ -30,20 +30,22 @@ export interface PexelsApiResponse {
 
 // Clean scenic category search mappings (zero "4K"/"wallpaper"/"background" noise)
 const CATEGORY_SEARCH_MAPPING: Record<WallpaperCategory, string> = {
-  all: 'mountain lake landscape sunset horizon',
-  trending: 'dramatic alpine peak sunset ocean cliffs',
-  anime: 'anime scenery sunset sky japan',
+  all: 'dark luxury cars aesthetic minimal',
+  trending: 'dark luxury supercar night neon',
+  anime: 'anime dark aesthetic night city',
   fantasy: 'fantasy castle mountains concept art',
   cyberpunk: 'cyberpunk neon city night rain tokyo',
   nature: 'scenic mountain lake forest sunrise',
-  minimalist: 'minimalist architecture clean horizon shadows',
-  tech: 'dark futuristic server architecture minimal',
-  abstract: 'abstract 3d geometric dark gradient art',
+  minimalist: 'minimalist dark architecture shadows',
+  tech: 'minimal dark desk setup monitor',
+  abstract: 'abstract dark 3d geometric render',
   dark: 'dark moody forest night obsidian minimal',
   space: 'milky way galaxy nebula stars night sky',
   city: 'city skyline twilight night architecture',
   amoled: 'obsidian black minimal dark night sky',
-  cars: 'porsche supercar dark studio mountain road',
+  cars: 'dark luxury supercar studio night',
+  bikes: 'motogp sportbike racing dark asphalt',
+  samurai: 'samurai minimal dark katana japan',
   western: 'red rock desert canyon sunset horizon',
 };
 

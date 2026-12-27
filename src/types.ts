@@ -13,6 +13,8 @@ export type WallpaperCategory =
   | 'city'
   | 'amoled'
   | 'cars'
+  | 'bikes'
+  | 'samurai'
   | 'western';
 
 export type WallpaperOrientation = 'all' | 'landscape' | 'portrait' | 'square';

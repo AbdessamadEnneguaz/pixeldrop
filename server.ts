@@ -63,20 +63,22 @@ async function startServer() {
         cleanedUserQuery ||
         (category && category !== 'all'
           ? {
-              trending: 'dramatic alpine peak sunset ocean cliffs',
+              trending: 'dark luxury supercar night neon',
               western: 'red rock desert canyon sunset horizon',
               nature: 'scenic mountain lake forest sunrise',
               amoled: 'obsidian black minimal dark night sky',
               dark: 'dark moody forest night obsidian minimal',
               space: 'milky way galaxy nebula stars night sky',
-              minimalist: 'minimalist architecture clean horizon shadows',
-              cars: 'porsche supercar dark studio mountain road',
-              anime: 'anime scenery sunset sky japan',
-              abstract: 'abstract 3d geometric dark gradient art',
+              minimalist: 'minimalist dark architecture shadows',
+              cars: 'dark luxury supercar studio night',
+              bikes: 'motogp sportbike racing dark asphalt',
+              samurai: 'samurai minimal dark katana japan',
+              anime: 'anime dark aesthetic night city',
+              abstract: 'abstract dark 3d geometric render',
               fantasy: 'fantasy castle mountains concept art',
               cyberpunk: 'cyberpunk neon city night rain tokyo',
               city: 'city skyline twilight night architecture',
-              tech: 'dark futuristic architecture minimal light',
+              tech: 'minimal dark desk setup monitor',
             }[category.toLowerCase()] || category
           : CURATED_DEFAULT_SCENES[(page - 1) % CURATED_DEFAULT_SCENES.length]);
 

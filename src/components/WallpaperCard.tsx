@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Download, Heart, Check, MonitorSmartphone, RefreshCw, Share2 } from 'lucide-react';
+import { Download, Heart, Check, RefreshCw, Image as ImageIcon } from 'lucide-react';
 import { Wallpaper } from '../types';
 import {
-  buildPinterestShareUrl,
   downloadWallpaperDirectly,
   getDefaultDownloadResolution,
 } from '../utils/downloadHelper';
 import { MONETAG_DIRECT_LINK, isSponsorUnlocked, markSponsorUnlocked } from '../utils/monetagSponsor';
-import { CompassRoseIcon, CowboyHatIcon } from './WesternMotifs';
+import { getCardBadgeLabel, toPinterestGridThumb } from '../utils/pinterestFeed';
 
 interface WallpaperCardProps {
   wallpaper: Wallpaper;
@@ -30,14 +29,14 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
   onImageDead,
   onOrientationMismatch,
 }) => {
-  // Ordered candidates: 1 fast direct thumbnail, immediate server proxy fallback (recovers blocked/hotlink/rate-limited CDNs like pixabay.com/get/ & i.pinimg.com in 1 hop), then alternate sizes
+  // Prioritize /736x/ for fast Pinterest grid thumbnails while preserving full /originals/ for downloads
   const candidateSources = useMemo(() => {
     const raw = [
-      wallpaper?.rawSrc?.medium,
-      wallpaper?.thumbUrl,
-      wallpaper?.rawSrc?.large,
+      toPinterestGridThumb(wallpaper?.rawSrc?.medium),
+      toPinterestGridThumb(wallpaper?.thumbUrl),
+      toPinterestGridThumb(wallpaper?.rawSrc?.large),
+      toPinterestGridThumb(wallpaper?.imageUrl),
       wallpaper?.rawSrc?.small,
-      wallpaper?.imageUrl,
       wallpaper?.url,
     ].filter((u): u is string => Boolean(u && typeof u === 'string' && u.startsWith('http')));
 
@@ -49,7 +48,6 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
       const isPixabayTemp = url.includes('pixabay.com/get/');
       const proxied = `/api/image-proxy?url=${encodeURIComponent(url)}`;
       if (isPixabayTemp) {
-        // pixabay.com/get/ often returns 0-byte or 429 directly in mobile WebViews; prefer server proxy first
         ordered.push(proxied);
         ordered.push(url);
       } else {
@@ -85,7 +83,6 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
 
   const currentSrc = candidateSources[sourceIndex] || null;
 
-  // Track when card approaches viewport so offscreen lazy cards never time out before browser starts loading them
   useEffect(() => {
     if (priority) {
       setIsNearViewport(true);
@@ -103,20 +100,18 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
           observer.disconnect();
         }
       },
-      { rootMargin: '850px 0px', threshold: 0 }
+      { rootMargin: '900px 0px', threshold: 0 }
     );
     observer.observe(el);
     return () => observer.disconnect();
   }, [priority, wallpaper?.id]);
 
-  // Reset when wallpaper changes
   useEffect(() => {
     setSourceIndex(0);
     setAllFailed(candidateSources.length === 0);
     setIsLoaded(false);
   }, [wallpaper?.id, candidateSources.length]);
 
-  // Immediately reveal cached images where browser already completed decode
   useEffect(() => {
     const img = imgRef.current;
     if (img && img.complete && img.naturalWidth > 0) {
@@ -124,7 +119,6 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     }
   }, [currentSrc]);
 
-  // Stall watchdog: starts ONLY once card is near/in viewport (9s per attempt)
   useEffect(() => {
     if (!isNearViewport || isLoaded || allFailed || !currentSrc) return;
     const timer = window.setTimeout(() => {
@@ -145,7 +139,6 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
     }
   }, [allFailed, wallpaper?.id, onImageDead]);
 
-  // Automatically recover failed images when phone/WebView reconnects to the internet
   useEffect(() => {
     if (!allFailed) return;
     const handleOnline = () => {
@@ -191,25 +184,13 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
       setTimeout(() => {
         quickDownloadLockRef.current = false;
         setQuickDownloading(false);
-      }, 1600);
+      }, 1500);
     }
   };
 
-  const handleOpenScreenPreview = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const preferredMode = wallpaper.orientation === 'portrait' ? 'phone' : 'desktop';
-    onSelect(wallpaper, preferredMode);
-  };
-
-  const resolutionLabel =
-    wallpaper.width >= 3840 || wallpaper.height >= 2160
-      ? '4K UHD'
-      : wallpaper.width >= 2560 || wallpaper.height >= 1440
-      ? '2K QHD'
-      : '1080p';
-
-  const seoAltText = `PixelDrop - 4K Wallpaper ${wallpaper.title} by ${wallpaper.authorName}`;
-  const aspectRatioValue = `${Math.max(wallpaper.width || 16, 1)} / ${Math.max(wallpaper.height || 9, 1)}`;
+  const badgeLabel = getCardBadgeLabel(wallpaper.width, wallpaper.height);
+  const aspectRatioValue = `${Math.max(wallpaper.width || 9, 1)} / ${Math.max(wallpaper.height || 16, 1)}`;
+  const altText = wallpaper.title ? `${wallpaper.title} wallpaper` : 'PixelDrop 4K wallpaper';
 
   return (
     <article
@@ -223,55 +204,42 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
           onSelect(wallpaper, 'raw');
         }
       }}
-      className="group wallpaper-card-contain western-card relative mb-0 break-inside-avoid block w-full cursor-pointer rounded-xl overflow-hidden bg-[#e8d6b6] dark:bg-[#1d150e] border-2 border-[#c9b086] dark:border-[#3c2b1c] hover:border-[#8f341b] dark:hover:border-[#d49a3a] shadow-sm hover:shadow-xl focus-visible:outline-2 focus-visible:outline-[#8f341b] dark:focus-visible:outline-[#d49a3a] touch-manipulation"
+      className="group wallpaper-card-contain relative block w-full cursor-pointer rounded-2xl overflow-hidden bg-[#141418] focus-visible:outline-2 focus-visible:outline-[#e11d48] touch-manipulation"
     >
       <div
-        className="relative w-full overflow-hidden bg-gradient-to-br from-[#e7d4b1] to-[#d6bd92] dark:from-[#261b12] dark:to-[#17100a]"
-        style={{
-          aspectRatio: aspectRatioValue,
-        }}
+        className="relative w-full overflow-hidden bg-[#16161c]"
+        style={{ aspectRatio: aspectRatioValue }}
       >
-        {/* Warm Western Shimmer Placeholder while decoding */}
+        {/* Minimal dark masonry brick skeleton while decoding */}
         {!isLoaded && !allFailed && (
-          <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#e8d5b3] via-[#dec69b] to-[#d2b584] dark:from-[#261b12] dark:via-[#1e150e] dark:to-[#140e09] animate-pulse pointer-events-none">
-            <CompassRoseIcon className="w-7 h-7 text-[#8f341b]/45 dark:text-[#d49a3a]/40" />
-            <span className="text-[11px] font-western-mono text-[#5e432c]/75 dark:text-[#b59d7d]/70 px-3 text-center truncate max-w-[85%]">
-              {wallpaper.category || 'Loading'}
-            </span>
-          </div>
+          <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-[#191920] via-[#1f1f28] to-[#15151a] animate-pulse pointer-events-none" />
         )}
 
-        {/* Styled Fallback Card if every CDN & Proxy fallback fails (Zero blank voids) */}
+        {/* Styled fallback if all CDNs fail */}
         {allFailed && (
-          <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#ead7b5] via-[#dfc69c] to-[#cfb07d] dark:from-[#2b1f15] dark:via-[#20160e] dark:to-[#140e09] text-[#3d2716] dark:text-[#e8d6b6]">
-            <CowboyHatIcon className="w-12 h-8 text-[#8f341b] dark:text-[#d49a3a] mb-2 opacity-85" />
-            <p className="font-western-display text-sm font-bold line-clamp-2 leading-snug mb-1">
-              {wallpaper.title || '4K Wallpaper'}
-            </p>
-            <p className="text-[11px] font-western-mono opacity-75 mb-3">
-              {wallpaper.width} × {wallpaper.height} · {wallpaper.authorName}
-            </p>
+          <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-4 text-center bg-[#18181f] text-[#a1a1aa] gap-2.5">
+            <ImageIcon className="w-7 h-7 opacity-45" />
             <button
               type="button"
               onClick={handleRetryImage}
-              className="western-btn-frame px-3 py-1.5 rounded-lg bg-[#f8efe0] hover:bg-[#fffaf0] dark:bg-[#140e09] dark:hover:bg-[#261b12] text-[#8f341b] dark:text-[#d49a3a] border-2 border-[#8f341b]/50 dark:border-[#d49a3a]/50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+              className="px-3 py-1.5 rounded-full bg-[#24242e] hover:bg-[#30303d] text-[#f4f4f6] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
-              <span>Reload Preview</span>
+              <span>Retry</span>
             </button>
           </div>
         )}
 
-        {/* Resilient Wallpaper Image */}
+        {/* Sharp Natural-Aspect Wallpaper Image */}
         {currentSrc && !allFailed && (isNearViewport || priority) && (
           <img
             ref={imgRef}
             src={currentSrc}
-            alt={seoAltText}
-            loading="eager"
+            alt={altText}
+            loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            sizes="(max-width: 639px) 50vw, (max-width: 859px) 33vw, (max-width: 1119px) 25vw, (max-width: 1399px) 20vw, 17vw"
             referrerPolicy="no-referrer"
             onLoad={(e) => {
               const img = e.currentTarget;
@@ -291,133 +259,88 @@ export const WallpaperCard: React.FC<WallpaperCardProps> = ({
               }
             }}
             onError={handleImageError}
-            className={`w-full h-full object-cover contrast-[1.04] saturate-[1.06] transition-all duration-300 group-hover:scale-[1.03] ${
+            className={`w-full h-full object-cover transition-all duration-300 group-hover:scale-[1.025] ${
               isLoaded ? 'opacity-100' : 'opacity-0'
             }`}
           />
         )}
 
-        {/* Measured Contrast Scrim (always subtle at bottom for touch clarity, stronger on hover) */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#140d07]/90 via-[#140d07]/20 to-[#140d07]/45 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity duration-200 pointer-events-none z-10" />
+        {/* Soft Dark Hover Overlay (Desktop only; mobile tap opens modal directly) */}
+        <div className="hidden sm:block absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/45 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-none z-10" />
 
-        {/* Top Bar: Clean Unboxed Resolution Readout & Framed Favorite Button */}
-        <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between z-20 pointer-events-none">
-          <span className="text-[11px] font-western-mono font-semibold text-[#f8efe0] drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity duration-200">
-            {resolutionLabel}
-          </span>
+        {/* Desktop Hover: Top-Left Save Heart (stays visible if saved) */}
+        <button
+          type="button"
+          onClick={(e) => onToggleFavorite(wallpaper.id, e)}
+          aria-label={isFavorite ? 'Remove from saved' : 'Save wallpaper'}
+          title={isFavorite ? 'Remove from saved' : 'Save wallpaper'}
+          className={`absolute top-2.5 start-2.5 z-20 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 ${
+            isFavorite
+              ? 'bg-[#e11d48] text-white opacity-100 shadow-md'
+              : 'hidden sm:flex bg-black/55 hover:bg-black/80 text-white backdrop-blur-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+          }`}
+        >
+          <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+        </button>
 
-          <button
-            type="button"
-            onClick={(e) => onToggleFavorite(wallpaper.id, e)}
-            className={`western-btn-frame pointer-events-auto w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer border-2 shadow-md ${
-              isFavorite
-                ? 'bg-[#8f341b] text-[#fffaf0] border-[#f3d8a8]/80 dark:bg-[#d49a3a] dark:text-[#140e09] dark:border-[#fffaf0]/70 opacity-100'
-                : 'bg-[#160e08]/75 hover:bg-[#8f341b] text-[#f8efe0] border-[#f8efe0]/45 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
-            }`}
-            title={isFavorite ? 'Remove from saved' : 'Save wallpaper'}
-            aria-label={isFavorite ? 'Remove from saved' : 'Save wallpaper'}
-          >
-            <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
-          </button>
-        </div>
-
-        {/* Bottom Interactive Action Bar: Creator Credit + Framed Preview & Download Buttons */}
-        <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 flex items-end justify-between gap-2 text-[#f8efe0] z-20 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity duration-200">
-          <div className="min-w-0 pr-1 hidden sm:block">
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-white truncate drop-shadow">
-                {/wallhaven|pexels|pixabay|unsplash/i.test(wallpaper.authorName || '')
-                  ? 'PixelDrop Studio'
-                  : wallpaper.authorName || 'PixelDrop Studio'}
-              </span>
-            </div>
-            <p className="text-[11px] text-[#e2cdb0] capitalize truncate drop-shadow">
-              {wallpaper.category || 'wallpaper'} · {wallpaper.width}×{wallpaper.height}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-1.5 ml-auto shrink-0">
-            {/* Direct Pinterest Pin Share Link */}
-            <a
-              href={buildPinterestShareUrl(wallpaper)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="western-btn-frame px-2 py-1.5 rounded-lg bg-[#b31b24]/90 hover:bg-[#cc212b] text-white border-2 border-[#f8efe0]/40 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shadow-md whitespace-nowrap"
-              title="Pin on Pinterest"
-              aria-label="Pin wallpaper on Pinterest"
-            >
-              <Share2 className="w-3 h-3" />
-              <span className="hidden lg:inline">Pin</span>
-            </a>
-
-            {/* Screen Mockup Preview Framed Button */}
+        {/* Desktop Hover: Top-Right Primary Download Pill Button */}
+        <div className="hidden sm:flex absolute top-2.5 end-2.5 z-20 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150">
+          {isSponsorUnlocked() ? (
             <button
               type="button"
-              onClick={handleOpenScreenPreview}
-              className="western-btn-frame px-2.5 py-1.5 rounded-lg bg-[#1c130c]/85 hover:bg-[#332215] text-[#f8efe0] border-2 border-[#f8efe0]/40 hover:border-[#f3d8a8] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shadow-md whitespace-nowrap"
-              title="Preview on Phone or Desktop frame"
-              aria-label="Preview wallpaper on device frame"
+              onClick={handleQuickDownload}
+              disabled={quickDownloading}
+              aria-label="Download full resolution"
+              className={`h-8 px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-lg transition-colors whitespace-nowrap ${
+                quickDownloading
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-[#e11d48] hover:bg-[#f43f5e] text-white'
+              }`}
             >
-              <MonitorSmartphone className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Preview</span>
+              {quickDownloading ? (
+                <>
+                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Saved</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5 stroke-[2.2]" />
+                  <span>Download</span>
+                </>
+              )}
             </button>
-
-            {/* Quick 4K Download Framed Button (opens Monetag Direct Link when unlock needed) */}
-            {isSponsorUnlocked() ? (
-              <button
-                type="button"
-                onClick={handleQuickDownload}
-                disabled={quickDownloading}
-                className={`western-btn-frame px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer border-2 shadow-md whitespace-nowrap ${
-                  quickDownloading
-                    ? 'bg-[#2f6b3a] text-white border-[#8ad696]'
-                    : 'bg-[#8f341b] hover:bg-[#a63d20] dark:bg-[#d49a3a] dark:hover:bg-[#e5ae4d] text-[#fffaf0] dark:text-[#140e09] border-[#f3d8a8]/65 dark:border-[#fffaf0]/60'
-                }`}
-                title="Download 4K Master"
-                aria-label="Download wallpaper"
-              >
-                {quickDownloading ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>Saved</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3.5 h-3.5 stroke-[2.2]" />
-                    <span>Download</span>
-                  </>
-                )}
-              </button>
-            ) : (
-              <a
-                href={MONETAG_DIRECT_LINK}
-                target="_blank"
-                rel="noopener noreferrer sponsored"
-                onClick={handleQuickDownload}
-                className={`western-btn-frame px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer border-2 shadow-md whitespace-nowrap ${
-                  quickDownloading
-                    ? 'bg-[#2f6b3a] text-white border-[#8ad696]'
-                    : 'bg-[#8f341b] hover:bg-[#a63d20] dark:bg-[#d49a3a] dark:hover:bg-[#e5ae4d] text-[#fffaf0] dark:text-[#140e09] border-[#f3d8a8]/65 dark:border-[#fffaf0]/60'
-                }`}
-                title="Download 4K Master"
-                aria-label="Download wallpaper"
-              >
-                {quickDownloading ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>Saved</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3.5 h-3.5 stroke-[2.2]" />
-                    <span>Download</span>
-                  </>
-                )}
-              </a>
-            )}
-          </div>
+          ) : (
+            <a
+              href={MONETAG_DIRECT_LINK}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              onClick={handleQuickDownload}
+              aria-label="Download full resolution"
+              className={`h-8 px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-lg transition-colors whitespace-nowrap ${
+                quickDownloading
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-[#e11d48] hover:bg-[#f43f5e] text-white'
+              }`}
+            >
+              {quickDownloading ? (
+                <>
+                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Saved</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5 stroke-[2.2]" />
+                  <span>Download</span>
+                </>
+              )}
+            </a>
+          )}
         </div>
+
+        {/* Desktop Hover: Bottom-Left Minimal Resolution / Aspect Badge */}
+        <span className="hidden sm:inline-flex items-center absolute bottom-2.5 start-2.5 z-20 px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-sm text-[11px] font-mono font-medium text-white/95 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-none">
+          {badgeLabel}
+        </span>
       </div>
     </article>
   );
