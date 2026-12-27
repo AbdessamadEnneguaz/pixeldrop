@@ -42,10 +42,10 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
               id={`chip-${chip.id}`}
               type="button"
               onClick={() => onSelectChip(chip)}
-              className={`px-3.5 py-2 rounded-full text-xs sm:text-[13px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-all duration-150 flex items-center gap-1.5 border ${
+              className={`px-3.5 py-2 rounded-full text-xs sm:text-[13px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150 flex items-center gap-1.5 border ${
                 isActive
-                  ? 'bg-[#f4f4f6] text-[#0b0b0d] border-[#f4f4f6] font-semibold shadow-sm'
-                  : 'bg-[#16161b] hover:bg-[#22222a] text-[#d4d4d8] hover:text-[#ffffff] border-[#26262f]'
+                  ? 'bg-[#111115] text-white border-[#111115] dark:bg-[#f4f4f6] dark:text-[#0b0b0d] dark:border-[#f4f4f6] font-semibold'
+                  : 'bg-white hover:bg-[#f1f1f4] text-[#27272a] border-[#e4e4e7] dark:bg-[#16161b] dark:hover:bg-[#22222a] dark:text-[#d4d4d8] dark:hover:text-white dark:border-[#26262f]'
               }`}
             >
               <span aria-hidden="true" className="text-[13px] leading-none">
@@ -61,7 +61,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
       <div
         role="group"
         aria-label={isAr ? 'تصفية الأبعاد' : 'Orientation filter'}
-        className="flex lg:hidden items-center self-start sm:self-auto p-0.5 rounded-full bg-[#16161b] border border-[#26262f] shrink-0"
+        className="flex lg:hidden items-center self-start sm:self-auto p-0.5 rounded-full bg-[#f1f1f4] dark:bg-[#16161b] border border-[#e4e4e7] dark:border-[#26262f] shrink-0"
       >
         {orientButtons.map(({ mode, label, icon }) => {
           const active = deviceMode === mode || (mode === 'all' && deviceMode === 'tablet');
@@ -72,8 +72,8 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
               onClick={() => onChangeDeviceMode(mode)}
               className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 active
-                  ? 'bg-[#f4f4f6] text-[#0b0b0d] font-semibold'
-                  : 'text-[#a1a1aa] hover:text-[#f4f4f6]'
+                  ? 'bg-[#111115] text-white dark:bg-[#f4f4f6] dark:text-[#0b0b0d] font-semibold'
+                  : 'text-[#62626d] hover:text-[#111115] dark:text-[#a1a1aa] dark:hover:text-[#f4f4f6]'
               }`}
             >
               {icon}

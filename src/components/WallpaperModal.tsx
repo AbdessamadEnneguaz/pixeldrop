@@ -361,14 +361,14 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
       aria-modal="true"
       aria-label={wallpaper.title || 'Wallpaper preview'}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex flex-col items-center overflow-hidden"
+      className="fixed inset-0 z-50 bg-black/75 dark:bg-black/85 backdrop-blur-sm flex flex-col items-center overflow-hidden"
     >
       {/* Top Close & Prev/Next Controls */}
       <button
         type="button"
         onClick={onClose}
         aria-label={isAr ? 'إغلاق' : 'Close preview'}
-        className="fixed top-4 end-4 z-[60] w-10 h-10 rounded-full bg-[#1a1a22]/90 hover:bg-[#2a2a36] text-white border border-white/15 flex items-center justify-center cursor-pointer shadow-lg transition-colors"
+        className="fixed top-4 end-4 z-[60] w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#111115] dark:bg-[#1a1a22]/90 dark:hover:bg-[#2a2a36] dark:text-white border border-black/10 dark:border-white/15 flex items-center justify-center cursor-pointer shadow-lg transition-colors"
       >
         <X className="w-5 h-5" />
       </button>
@@ -381,7 +381,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
             onPrevWallpaper();
           }}
           aria-label="Previous wallpaper"
-          className="hidden md:flex fixed start-4 top-1/2 -translate-y-1/2 z-[60] w-11 h-11 rounded-full bg-[#1a1a22]/85 hover:bg-[#2a2a36] text-white border border-white/15 items-center justify-center cursor-pointer shadow-lg transition-colors"
+          className="hidden md:flex fixed start-4 top-1/2 -translate-y-1/2 z-[60] w-11 h-11 rounded-full bg-white/90 hover:bg-white text-[#111115] dark:bg-[#1a1a22]/85 dark:hover:bg-[#2a2a36] dark:text-white border border-black/10 dark:border-white/15 items-center justify-center cursor-pointer shadow-lg transition-colors"
         >
           <ChevronLeft className="w-5 h-5 rtl:rotate-180" />
         </button>
@@ -395,7 +395,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
             onNextWallpaper();
           }}
           aria-label="Next wallpaper"
-          className="hidden md:flex fixed end-4 top-1/2 -translate-y-1/2 z-[60] w-11 h-11 rounded-full bg-[#1a1a22]/85 hover:bg-[#2a2a36] text-white border border-white/15 items-center justify-center cursor-pointer shadow-lg transition-colors"
+          className="hidden md:flex fixed end-4 top-1/2 -translate-y-1/2 z-[60] w-11 h-11 rounded-full bg-white/90 hover:bg-white text-[#111115] dark:bg-[#1a1a22]/85 dark:hover:bg-[#2a2a36] dark:text-white border border-black/10 dark:border-white/15 items-center justify-center cursor-pointer shadow-lg transition-colors"
         >
           <ChevronRight className="w-5 h-5 rtl:rotate-180" />
         </button>
@@ -411,12 +411,12 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
       >
         <div className="max-w-5xl mx-auto space-y-8 pb-12">
           {/* Primary Pin Card: Image (left/top) + Action Panel (right/bottom) */}
-          <div className="rounded-3xl bg-[#121216] border border-[#24242d] overflow-hidden shadow-2xl grid grid-cols-1 lg:grid-cols-12">
+          <div className="rounded-3xl bg-white dark:bg-[#121216] border border-[#e4e4e7] dark:border-[#24242d] overflow-hidden shadow-2xl grid grid-cols-1 lg:grid-cols-12">
             {/* Sharp Preview Area */}
-            <div className="lg:col-span-7 bg-[#09090b] flex flex-col items-center justify-center p-3 sm:p-5 relative min-h-[300px] sm:min-h-[420px]">
+            <div className="lg:col-span-7 bg-[#f1f1f4] dark:bg-[#09090b] flex flex-col items-center justify-center p-3 sm:p-5 relative min-h-[300px] sm:min-h-[420px]">
               {!imageLoaded && (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#a1a1aa]" />
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#62626d] dark:text-[#a1a1aa]" />
                 </div>
               )}
 
@@ -483,12 +483,12 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
               )}
 
               {/* Subtle Preview Mode Switch */}
-              <div className="mt-3 flex items-center gap-1 p-1 rounded-full bg-[#17171d] border border-[#262630]">
+              <div className="mt-3 flex items-center gap-1 p-1 rounded-full bg-white dark:bg-[#17171d] border border-[#e4e4e7] dark:border-[#262630]">
                 <button
                   type="button"
                   onClick={() => setPreviewMode('raw')}
                   className={`px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
-                    previewMode === 'raw' ? 'bg-[#f4f4f6] text-[#0b0b0d]' : 'text-[#a1a1aa] hover:text-white'
+                    previewMode === 'raw' ? 'bg-[#111115] text-white dark:bg-[#f4f4f6] dark:text-[#0b0b0d]' : 'text-[#62626d] hover:text-[#111115] dark:text-[#a1a1aa] dark:hover:text-white'
                   }`}
                 >
                   {isAr ? 'أصلي' : 'Full'}
@@ -497,7 +497,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                   type="button"
                   onClick={() => setPreviewMode('phone')}
                   className={`px-3 py-1 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                    previewMode === 'phone' ? 'bg-[#f4f4f6] text-[#0b0b0d]' : 'text-[#a1a1aa] hover:text-white'
+                    previewMode === 'phone' ? 'bg-[#111115] text-white dark:bg-[#f4f4f6] dark:text-[#0b0b0d]' : 'text-[#62626d] hover:text-[#111115] dark:text-[#a1a1aa] dark:hover:text-white'
                   }`}
                 >
                   <Smartphone className="w-3 h-3" />
@@ -507,7 +507,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                   type="button"
                   onClick={() => setPreviewMode('desktop')}
                   className={`px-3 py-1 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                    previewMode === 'desktop' ? 'bg-[#f4f4f6] text-[#0b0b0d]' : 'text-[#a1a1aa] hover:text-white'
+                    previewMode === 'desktop' ? 'bg-[#111115] text-white dark:bg-[#f4f4f6] dark:text-[#0b0b0d]' : 'text-[#62626d] hover:text-[#111115] dark:text-[#a1a1aa] dark:hover:text-white'
                   }`}
                 >
                   <Monitor className="w-3 h-3" />
@@ -517,7 +517,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
             </div>
 
             {/* Right / Bottom Action Panel */}
-            <div className="lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-6 border-t lg:border-t-0 lg:border-s border-[#22222b]">
+            <div className="lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-6 border-t lg:border-t-0 lg:border-s border-[#e4e4e7] dark:border-[#22222b]">
               <div className="space-y-5">
                 {/* Top Action Icons + Primary Download Pill */}
                 <div className="flex items-center justify-between gap-2.5">
@@ -529,7 +529,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                       className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors border ${
                         isFavorite
                           ? 'bg-[#e11d48] text-white border-[#e11d48]'
-                          : 'bg-[#1a1a22] hover:bg-[#252530] text-[#f4f4f6] border-[#2c2c38]'
+                          : 'bg-[#f1f1f4] hover:bg-[#e4e4e7] text-[#111115] border-[#e4e4e7] dark:bg-[#1a1a22] dark:hover:bg-[#252530] dark:text-[#f4f4f6] dark:border-[#2c2c38]'
                       }`}
                     >
                       <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
@@ -540,11 +540,11 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                       onClick={handleCopyLink}
                       aria-label={isAr ? 'نسخ الرابط' : 'Copy link'}
                       title={isAr ? 'نسخ الرابط' : 'Copy link'}
-                      className="h-10 px-3.5 rounded-full bg-[#1a1a22] hover:bg-[#252530] text-[#f4f4f6] border border-[#2c2c38] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                      className="h-10 px-3.5 rounded-full bg-[#f1f1f4] hover:bg-[#e4e4e7] text-[#111115] border border-[#e4e4e7] dark:bg-[#1a1a22] dark:hover:bg-[#252530] dark:text-[#f4f4f6] dark:border-[#2c2c38] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                     >
                       {copiedLink ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
                           <span>{isAr ? 'تم النسخ' : 'Copied'}</span>
                         </>
                       ) : (
@@ -559,11 +559,11 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
 
                 {/* Title & Clean Resolution Info */}
                 <div className="space-y-2">
-                  <h2 className="text-lg sm:text-xl font-bold text-[#f4f4f6] leading-snug">
+                  <h2 className="text-lg sm:text-xl font-bold text-[#111115] dark:text-[#f4f4f6] leading-snug">
                     {wallpaper.title || 'PixelDrop 4K Wallpaper'}
                   </h2>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[#a1a1aa] tabular-nums">
-                    <span className="text-[#f4f4f6] font-medium">{badgeLabel}</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[#62626d] dark:text-[#a1a1aa] tabular-nums">
+                    <span className="text-[#111115] dark:text-[#f4f4f6] font-medium">{badgeLabel}</span>
                     <span aria-hidden="true">·</span>
                     <span>
                       {wallpaper.width} × {wallpaper.height} px
@@ -616,14 +616,14 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                       type="button"
                       onClick={() => setShowResMenu((v) => !v)}
                       aria-label="Choose resolution"
-                      className="w-12 h-12 rounded-full bg-[#1a1a22] hover:bg-[#252530] text-[#f4f4f6] border border-[#2c2c38] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                      className="w-12 h-12 rounded-full bg-[#f1f1f4] hover:bg-[#e4e4e7] text-[#111115] border border-[#e4e4e7] dark:bg-[#1a1a22] dark:hover:bg-[#252530] dark:text-[#f4f4f6] dark:border-[#2c2c38] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                     >
                       <ChevronDown className={`w-4 h-4 transition-transform ${showResMenu ? 'rotate-180' : ''}`} />
                     </button>
                   </div>
 
                   {showResMenu && (
-                    <div className="w-full rounded-2xl bg-[#18181f] border border-[#2a2a35] overflow-hidden shadow-xl divide-y divide-[#23232c]">
+                    <div className="w-full rounded-2xl bg-white dark:bg-[#18181f] border border-[#e4e4e7] dark:border-[#2a2a35] overflow-hidden shadow-xl divide-y divide-[#e4e4e7] dark:divide-[#23232c]">
                       {resolutionOptions.map((opt) => (
                         <button
                           key={opt.id}
@@ -632,11 +632,11 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                             setSelectedResolution(opt.id);
                             handleDownload(opt.id);
                           }}
-                          className="w-full px-4 py-2.5 flex items-center justify-between text-start hover:bg-[#22222c] cursor-pointer transition-colors"
+                          className="w-full px-4 py-2.5 flex items-center justify-between text-start hover:bg-[#f4f4f6] dark:hover:bg-[#22222c] cursor-pointer transition-colors"
                         >
                           <div>
-                            <div className="text-xs font-semibold text-[#f4f4f6]">{opt.label}</div>
-                            <div className="text-[11px] font-mono text-[#a1a1aa] tabular-nums">{opt.sub}</div>
+                            <div className="text-xs font-semibold text-[#111115] dark:text-[#f4f4f6]">{opt.label}</div>
+                            <div className="text-[11px] font-mono text-[#62626d] dark:text-[#a1a1aa] tabular-nums">{opt.sub}</div>
                           </div>
                           {selectedResolution === opt.id && (
                             <Check className="w-4 h-4 text-[#e11d48] shrink-0" />
@@ -646,7 +646,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                     </div>
                   )}
 
-                  <p className="text-[11px] text-[#71717a] text-center">
+                  <p className="text-[11px] text-[#62626d] dark:text-[#71717a] text-center">
                     {isAr
                       ? 'تحميل مجاني بدقة عالية · متوافق مع الهاتف والحاسوب'
                       : 'Free high-resolution download · Original master quality'}
@@ -664,7 +664,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                           onTagClick(tag);
                           onClose();
                         }}
-                        className="px-3 py-1 rounded-full bg-[#1a1a22] hover:bg-[#262632] text-[#d4d4d8] hover:text-white border border-[#282833] text-xs cursor-pointer transition-colors"
+                        className="px-3 py-1 rounded-full bg-[#f1f1f4] hover:bg-[#e4e4e7] text-[#27272a] border border-[#e4e4e7] dark:bg-[#1a1a22] dark:hover:bg-[#262632] dark:text-[#d4d4d8] dark:hover:text-white dark:border-[#282833] text-xs cursor-pointer transition-colors"
                       >
                         {tag}
                       </button>
@@ -673,7 +673,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                 )}
               </div>
 
-              <div className="pt-4 border-t border-[#22222b] flex items-center justify-between text-xs text-[#71717a]">
+              <div className="pt-4 border-t border-[#e4e4e7] dark:border-[#22222b] flex items-center justify-between text-xs text-[#62626d] dark:text-[#71717a]">
                 <span className="truncate">
                   {/wallhaven|pexels|pixabay|unsplash/i.test(wallpaper.authorName || '')
                     ? 'PixelDrop Studio'
@@ -687,11 +687,11 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
           {/* "More like this" Masonry Grid */}
           <section className="space-y-4">
             <div className="flex items-center justify-between gap-2 px-1">
-              <h3 className="text-base sm:text-lg font-bold text-[#f4f4f6]">
+              <h3 className="text-base sm:text-lg font-bold text-white">
                 {isAr ? 'المزيد مثل هذه الخلفية' : 'More like this'}
               </h3>
               {relatedQueryLabel && (
-                <span className="text-xs text-[#a1a1aa] truncate max-w-[50%]">
+                <span className="text-xs text-[#d4d4d8] truncate max-w-[50%]">
                   {relatedQueryLabel}
                 </span>
               )}
@@ -705,7 +705,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                 ].map((cls, i) => (
                   <div
                     key={i}
-                    className={`w-full ${cls} rounded-2xl bg-[#18181f] border border-[#202028]`}
+                    className={`w-full ${cls} rounded-2xl bg-white/10 dark:bg-[#18181f] border border-white/10 dark:border-[#202028]`}
                   />
                 ))}
               </div>
@@ -727,7 +727,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                           onClick={() => {
                             if (onSelectWallpaper) onSelectWallpaper(relWp);
                           }}
-                          className="group relative block w-full rounded-2xl overflow-hidden bg-[#18181f] cursor-pointer text-start focus-visible:outline-2 focus-visible:outline-[#e11d48]"
+                          className="group relative block w-full rounded-2xl overflow-hidden bg-white/10 dark:bg-[#18181f] cursor-pointer text-start focus-visible:outline-2 focus-visible:outline-[#e11d48]"
                           style={{ aspectRatio: relRatio }}
                         >
                           {relSrc && (
@@ -735,6 +735,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                               src={relSrc}
                               alt={relWp.title}
                               loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
                               onError={(e) => {
                                 const img = e.currentTarget;
@@ -743,7 +744,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                                   img.src = `/api/image-proxy?url=${encodeURIComponent(relSrc)}`;
                                 }
                               }}
-                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                              className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                             />
                           )}
                           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors pointer-events-none" />
@@ -754,7 +755,7 @@ export const WallpaperModal: React.FC<WallpaperModalProps> = ({
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-[#71717a] px-1">
+              <p className="text-xs text-[#d4d4d8] px-1">
                 {isAr ? 'لا توجد اقتراحات مشابهة حالياً.' : 'No similar wallpapers found right now.'}
               </p>
             )}

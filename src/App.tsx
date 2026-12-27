@@ -123,8 +123,18 @@ export default function App() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const pendingBufferRef = useRef<Wallpaper[]>([]);
   const remoteHasMoreRef = useRef(true);
-  const INITIAL_VISIBLE_BATCH = 28;
-  const SCROLL_REVEAL_BATCH = 24;
+  const prefetchingPageRef = useRef<number | null>(null);
+  const INITIAL_VISIBLE_BATCH = 36;
+  const SCROLL_REVEAL_BATCH = 48;
+
+  // Dual Light / Dark theme state (defaults to dark, persisted in localStorage)
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('pixeldrop_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
 
   // Modals state
   const [selectedWallpaper, setSelectedWallpaper] = useState<Wallpaper | null>(null);
@@ -143,9 +153,21 @@ export default function App() {
     }
   });
 
-  // Always run in dark minimalist Pinterest theme
+  // Sync theme class on <html>, meta theme-color, and localStorage
   useEffect(() => {
-    document.documentElement.classList.add('dark');
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0b0b0d' : '#fafafa');
+    try {
+      localStorage.setItem('pixeldrop_theme', theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   // Deep-linked wallpaper modal support (?wallpaper=ID)
@@ -304,6 +326,7 @@ export default function App() {
     setMismatchedOrientationIds(new Set());
     pendingBufferRef.current = [];
     remoteHasMoreRef.current = true;
+    prefetchingPageRef.current = null;
     setPage(1);
 
     try {
@@ -314,6 +337,33 @@ export default function App() {
       pendingBufferRef.current = res.wallpapers.slice(INITIAL_VISIBLE_BATCH);
       setWallpapers(initialSlice);
       setHasMore(pendingBufferRef.current.length > 0 || res.hasMore);
+
+      // Silently prefetch page 2 right after initial paint so Load More feels instantaneous (0ms)
+      if (res.hasMore && pendingBufferRef.current.length < SCROLL_REVEAL_BATCH + 12) {
+        const targetNextPage = 2;
+        prefetchingPageRef.current = targetNextPage;
+        window.setTimeout(() => {
+          if (reqId !== activeRequestIdRef.current || controller.signal.aborted) return;
+          fetchFeedBatch(targetNextPage, controller.signal)
+            .then((nextRes) => {
+              if (reqId !== activeRequestIdRef.current || controller.signal.aborted) return;
+              if (nextRes.wallpapers.length > 0) {
+                const seenBuf = new Set(pendingBufferRef.current.map((w) => w.id));
+                const extras = nextRes.wallpapers.filter((w) => !seenBuf.has(w.id));
+                pendingBufferRef.current = [...pendingBufferRef.current, ...extras];
+                remoteHasMoreRef.current = nextRes.hasMore;
+                setPage((p) => (p < targetNextPage ? targetNextPage : p));
+                setHasMore(pendingBufferRef.current.length > 0 || nextRes.hasMore);
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              if (prefetchingPageRef.current === targetNextPage) {
+                prefetchingPageRef.current = null;
+              }
+            });
+        }, 900);
+      }
     } catch (err: any) {
       if (err?.name === 'AbortError' || controller.signal.aborted || reqId !== activeRequestIdRef.current) {
         return;
@@ -335,9 +385,12 @@ export default function App() {
     };
   }, [isPackPage, loadInitialWallpapers]);
 
-  // Infinite scroll pagination (drains local buffer in 0ms before requesting next page)
+  // Infinite scroll / Load More (drains local buffer in 0ms and keeps next page prefetched)
   const handleLoadMore = useCallback(async () => {
     if (isFetchingRef.current || !hasMore) return;
+
+    const reqId = activeRequestIdRef.current;
+    const controller = abortControllerRef.current;
 
     if (pendingBufferRef.current.length > 0) {
       const nextSlice = pendingBufferRef.current.splice(0, SCROLL_REVEAL_BATCH);
@@ -347,6 +400,35 @@ export default function App() {
         return [...prev, ...uniqueNext];
       });
       setHasMore(pendingBufferRef.current.length > 0 || remoteHasMoreRef.current);
+
+      // Background-refill buffer whenever it runs low
+      if (
+        controller &&
+        remoteHasMoreRef.current &&
+        pendingBufferRef.current.length < SCROLL_REVEAL_BATCH &&
+        prefetchingPageRef.current === null
+      ) {
+        const refillPage = page + 1;
+        prefetchingPageRef.current = refillPage;
+        fetchFeedBatch(refillPage, controller.signal)
+          .then((nextRes) => {
+            if (reqId !== activeRequestIdRef.current || controller.signal.aborted) return;
+            remoteHasMoreRef.current = nextRes.hasMore;
+            if (nextRes.wallpapers.length > 0) {
+              const seenBuf = new Set(pendingBufferRef.current.map((w) => w.id));
+              const extras = nextRes.wallpapers.filter((w) => !seenBuf.has(w.id));
+              pendingBufferRef.current = [...pendingBufferRef.current, ...extras];
+              setPage((p) => (p < refillPage ? refillPage : p));
+              setHasMore(pendingBufferRef.current.length > 0 || nextRes.hasMore);
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (prefetchingPageRef.current === refillPage) {
+              prefetchingPageRef.current = null;
+            }
+          });
+      }
       return;
     }
 
@@ -355,8 +437,6 @@ export default function App() {
       return;
     }
 
-    const reqId = activeRequestIdRef.current;
-    const controller = abortControllerRef.current;
     if (!controller) return;
 
     isFetchingRef.current = true;
@@ -487,6 +567,8 @@ export default function App() {
             setLegalModalTab(tab);
             setIsPrivacyModalOpen(true);
           }}
+          theme={theme}
+          onToggleTheme={toggleTheme}
         />
         <PrivacyAdSenseModal
           isOpen={isPrivacyModalOpen}
@@ -498,7 +580,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen min-h-dvh w-full max-w-full overflow-x-clip bg-[#0b0b0d] text-[#f4f4f6] flex flex-col selection:bg-[#e11d48]/30">
+    <div className="min-h-screen min-h-dvh w-full max-w-full overflow-x-clip bg-[#fafafa] text-[#111115] dark:bg-[#0b0b0d] dark:text-[#f4f4f6] flex flex-col selection:bg-[#e11d48]/25">
       {/* Sticky Pinterest-Style Top Bar */}
       <Navbar
         activeTab={activeTab}
@@ -525,6 +607,8 @@ export default function App() {
         favoritesCount={favorites.length}
         onResetHome={handleResetHome}
         onOpenPack={navigateToPack}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
 
       {/* Quick Category Chips Bar right under Header */}
@@ -545,12 +629,12 @@ export default function App() {
       <main className="flex-1 w-full max-w-[1800px] mx-auto px-2.5 sm:px-5 pt-1 pb-8 space-y-3">
         {/* Compact Active Search Bar Indicator */}
         {activeTab === 'wallpapers' && effectiveSearchQuery && (
-          <div className="flex items-center justify-between px-3.5 py-2 rounded-full bg-[#141418] border border-[#24242d] text-xs text-[#d4d4d8]">
+          <div className="flex items-center justify-between px-3.5 py-2 rounded-full bg-white dark:bg-[#141418] border border-[#e4e4e7] dark:border-[#24242d] text-xs text-[#3f3f46] dark:text-[#d4d4d8]">
             <div className="flex items-center gap-2 min-w-0">
-              <Search className="w-3.5 h-3.5 text-[#a1a1aa] shrink-0" />
+              <Search className="w-3.5 h-3.5 text-[#62626d] dark:text-[#a1a1aa] shrink-0" />
               <span className="truncate">
                 {isAr ? 'نتائج البحث عن' : 'Results for'}{' '}
-                <strong className="text-white font-semibold">&ldquo;{effectiveSearchQuery}&rdquo;</strong>
+                <strong className="text-[#111115] dark:text-white font-semibold">&ldquo;{effectiveSearchQuery}&rdquo;</strong>
               </span>
             </div>
             <button
@@ -559,7 +643,7 @@ export default function App() {
                 setSearchQuery('');
                 setImmediateQuery('');
               }}
-              className="text-[#a1a1aa] hover:text-white inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="text-[#62626d] hover:text-[#111115] dark:text-[#a1a1aa] dark:hover:text-white inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <X className="w-3.5 h-3.5" />
               <span>{isAr ? 'مسح' : 'Clear'}</span>
@@ -570,7 +654,7 @@ export default function App() {
         {/* Saved Favorites Header */}
         {activeTab === 'favorites' && (
           <div className="pt-3 flex items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#f4f4f6]">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#111115] dark:text-[#f4f4f6]">
               <Heart className="w-4 h-4 text-[#e11d48] fill-current" />
               <span>
                 {isAr ? `الخلفيات المحفوظة (${favorites.length})` : `Saved (${favorites.length})`}
@@ -579,7 +663,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('wallpapers')}
-              className="text-xs font-medium text-[#a1a1aa] hover:text-white cursor-pointer"
+              className="text-xs font-medium text-[#62626d] hover:text-[#111115] dark:text-[#a1a1aa] dark:hover:text-white cursor-pointer"
             >
               {isAr ? '← العودة' : '← Back to feed'}
             </button>

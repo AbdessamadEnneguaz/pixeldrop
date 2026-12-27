@@ -2,33 +2,37 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Western Cartography & Frontier Design System
- * Light (Parchment Map): Canvas #efe3c9, Surface #f8efe0, Border #c9b086, Ink #24160b, Accent #8f341b
- * Dark (Frontier Nightfall): Canvas #140e09, Surface #1d150e, Border #38281a, Ink #f5ead6, Accent #d49a3a
+ * PixelDrop Dual-Theme Design System (Pinterest Minimalist)
+ * Light: Canvas #fafafa, Surface #ffffff, Subtle #f1f1f4, Border #e4e4e7, Ink #111115, Accent #e11d48
+ * Dark:  Canvas #0b0b0d, Surface #141418, Subtle #1c1c23, Border #26262e, Ink #f4f4f6, Accent #e11d48
  */
 :root {
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  --western-canvas: #0b0b0d;
-  --western-surface: #141418;
-  --western-border: #26262e;
-  --western-ink: #f4f4f6;
-  --western-accent: #e11d48;
-  --scrollbar-track: #0b0b0d;
-  --scrollbar-thumb: #2f2f38;
-  --scrollbar-thumb-hover: #52525e;
+  --pd-canvas: #fafafa;
+  --pd-surface: #ffffff;
+  --pd-surface-muted: #f1f1f4;
+  --pd-border: #e4e4e7;
+  --pd-ink: #111115;
+  --pd-muted: #62626d;
+  --pd-accent: #e11d48;
+  --scrollbar-track: #fafafa;
+  --scrollbar-thumb: #d4d4d8;
+  --scrollbar-thumb-hover: #a1a1aa;
   --scrollbar-thumb-active: #e11d48;
-  --scrollbar-border: #0b0b0d;
+  --scrollbar-border: #fafafa;
 }
 
 .dark {
-  --western-canvas: #0b0b0d;
-  --western-surface: #141418;
-  --western-border: #26262e;
-  --western-ink: #f4f4f6;
-  --western-accent: #e11d48;
+  --pd-canvas: #0b0b0d;
+  --pd-surface: #141418;
+  --pd-surface-muted: #1c1c23;
+  --pd-border: #26262e;
+  --pd-ink: #f4f4f6;
+  --pd-muted: #a1a1aa;
+  --pd-accent: #e11d48;
   --scrollbar-track: #0b0b0d;
   --scrollbar-thumb: #2f2f38;
   --scrollbar-thumb-hover: #52525e;
@@ -45,8 +49,9 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  background-color: var(--western-canvas);
-  color-scheme: dark;
+  background-color: var(--pd-canvas);
+  color: var(--pd-ink);
+  color-scheme: light;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
@@ -57,14 +62,13 @@ html.dark {
 
 html::-webkit-scrollbar,
 body::-webkit-scrollbar {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
 }
 
 html::-webkit-scrollbar-track,
 body::-webkit-scrollbar-track {
   background: var(--scrollbar-track);
-  border-left: 1px solid var(--western-border);
 }
 
 html::-webkit-scrollbar-thumb,
@@ -73,7 +77,7 @@ body::-webkit-scrollbar-thumb {
   border-radius: 9999px;
   border: 2px solid var(--scrollbar-border);
   background-clip: padding-box;
-  transition: background-color 0.16s ease;
+  transition: background-color 0.15s ease;
 }
 
 html::-webkit-scrollbar-thumb:hover,
@@ -97,23 +101,19 @@ body {
   overflow-x: clip;
   min-height: 100vh;
   min-height: 100dvh;
-  background-color: var(--western-canvas);
-  color: var(--western-ink);
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  background-color: var(--pd-canvas);
+  color: var(--pd-ink);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
 .font-western-display {
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
 html[lang="ar"] body,
 html[lang="ar"] .font-western-display,
 html[lang="ar"] .font-western-mono {
   font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
-}
-
-html[lang="ar"] .font-western-display {
-  letter-spacing: 0;
 }
 
 .font-western-mono {
@@ -164,7 +164,6 @@ html[lang="ar"] .font-western-display {
   -webkit-backface-visibility: hidden;
 }
 
-/* Custom smooth scrollbar matching Western theme */
 .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
@@ -197,7 +196,7 @@ html[lang="ar"] .font-western-display {
   scrollbar-width: none;
 }
 
-/* Keep lightweight layout/style containment without skipping offscreen image paints */
+/* Lightweight layout/style containment for fast masonry scrolling */
 .wallpaper-card-contain {
   contain: layout style;
 }
@@ -212,34 +211,7 @@ html[lang="ar"] .font-western-display {
   }
 }
 
-/* Lightweight Western Interactive Surface & Framed Button Transitions (compositor-only, <= 180ms) */
-.western-card {
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.western-card:hover {
-  transform: translateY(-2px);
-}
-
-.western-btn-frame {
-  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-.western-btn-frame:active {
-  transform: scale(0.97);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .western-card,
-  .western-card:hover,
-  .western-btn-frame,
-  .western-btn-frame:active {
-    transition: none;
-    transform: none;
-  }
-}
-
-/* Keep unfilled AdSense slots invisible and transparent */
+/* Keep unfilled AdSense slots invisible */
 ins.adsbygoogle {
   background: transparent !important;
 }

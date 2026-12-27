@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Sparkles, X, ShieldAlert } from 'lucide-react';
+import { Download, RefreshCw, X, ShieldAlert } from 'lucide-react';
 import {
   AppVersionManifest,
   getAppVersion,
@@ -64,7 +64,7 @@ export const AppUpdateModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 dark:bg-black/85 backdrop-blur-sm p-4"
       onClick={() => {
         if (canDismiss) setIsDismissed(true);
       }}
@@ -74,24 +74,23 @@ export const AppUpdateModal: React.FC = () => {
         aria-modal="true"
         aria-labelledby="app-update-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-[#f8efe0] dark:bg-[#1d150e] border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-2xl overflow-hidden text-[#24160b] dark:text-[#f5ead6]"
+        className="w-full max-w-md rounded-3xl bg-white dark:bg-[#141418] border border-[#e4e4e7] dark:border-[#262630] shadow-2xl overflow-hidden text-[#111115] dark:text-[#f4f4f6]"
       >
-        {/* Header */}
-        <div className="px-6 pt-6 pb-4 flex items-start justify-between gap-3 border-b border-[#c9b086]/60 dark:border-[#3c2b1c]">
+        <div className="px-6 pt-6 pb-4 flex items-start justify-between gap-3 border-b border-[#e4e4e7] dark:border-[#22222b]">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#8f341b]/15 dark:bg-[#d49a3a]/15 border border-[#8f341b]/30 dark:border-[#d49a3a]/35 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-[#e11d48]/12 flex items-center justify-center shrink-0">
               {updateInfo.forceUpdate ? (
-                <ShieldAlert className="w-5 h-5 text-[#8f341b] dark:text-[#d49a3a]" />
+                <ShieldAlert className="w-5 h-5 text-[#e11d48]" />
               ) : (
-                <Sparkles className="w-5 h-5 text-[#8f341b] dark:text-[#d49a3a]" />
+                <RefreshCw className="w-5 h-5 text-[#e11d48]" />
               )}
             </div>
             <div>
-              <h2 id="app-update-modal-title" className="font-western-display text-lg font-bold leading-snug">
-                {updateInfo.forceUpdate ? 'Mise à jour requise' : 'Nouvelle version disponible'}
+              <h2 id="app-update-modal-title" className="text-lg font-bold leading-snug">
+                {updateInfo.forceUpdate ? 'Update Required' : 'New Update Available'}
               </h2>
-              <p className="mt-1 text-xs font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
-                v{localVersion} → <span className="text-[#8f341b] dark:text-[#d49a3a] font-bold">v{updateInfo.version}</span>
+              <p className="mt-1 text-xs font-mono text-[#62626d] dark:text-[#a1a1aa] tabular-nums">
+                v{localVersion} → <span className="text-[#e11d48] font-bold">v{updateInfo.version}</span>
                 {updateInfo.releaseDate ? ` · ${updateInfo.releaseDate}` : ''}
               </p>
             </div>
@@ -101,29 +100,27 @@ export const AppUpdateModal: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsDismissed(true)}
-              aria-label="Fermer la notification de mise à jour"
-              className="p-1.5 rounded-lg text-[#5e432c] dark:text-[#b59d7d] hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] transition-colors cursor-pointer"
+              aria-label="Dismiss update notification"
+              className="w-8 h-8 rounded-full bg-[#f1f1f4] hover:bg-[#e4e4e7] dark:bg-[#1e1e26] dark:hover:bg-[#2a2a35] text-[#62626d] dark:text-[#a1a1aa] flex items-center justify-center transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        {/* Changelog */}
         <div className="px-6 py-5 space-y-4">
           {updateInfo.changelog.length > 0 && (
             <div className="space-y-2">
-              <div className="text-[11px] font-western-mono uppercase tracking-wider text-[#5e432c] dark:text-[#b59d7d]">
-                Nouveautés
+              <div className="text-xs font-medium text-[#62626d] dark:text-[#a1a1aa]">
+                What&apos;s new
               </div>
-              <ul className="space-y-2 text-xs text-[#3d2716] dark:text-[#d8c3a5]">
+              <ul className="space-y-2 text-xs text-[#3f3f46] dark:text-[#d4d4d8]">
                 {updateInfo.changelog.map((note, idx) => (
                   <li
                     key={idx}
-                    className="flex items-start gap-2.5 rounded-xl bg-[#efe3c9]/65 dark:bg-[#140e09] border border-[#c9b086]/50 dark:border-[#3c2b1c] px-3 py-2"
+                    className="rounded-xl bg-[#fafafa] dark:bg-[#1c1c23] border border-[#e4e4e7] dark:border-[#262630] px-3.5 py-2 leading-relaxed"
                   >
-                    <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#8f341b] dark:bg-[#d49a3a] shrink-0" />
-                    <span className="leading-relaxed">{note}</span>
+                    {note}
                   </li>
                 ))}
               </ul>
@@ -137,19 +134,19 @@ export const AppUpdateModal: React.FC = () => {
               {...(updateInfo.apkUrl.startsWith('http')
                 ? { target: '_blank', rel: 'noopener noreferrer' }
                 : {})}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] border-2 border-[#6e2410] dark:border-[#f3d8a8]/60 text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-sm"
+              className="flex-1 py-2.5 px-4 rounded-full bg-[#e11d48] hover:bg-[#f43f5e] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <Download className="w-4 h-4" />
-              <span>Télécharger la mise à jour</span>
+              <span>Download Update</span>
             </a>
 
             {canDismiss && (
               <button
                 type="button"
                 onClick={() => setIsDismissed(true)}
-                className="sm:w-auto px-4 py-2.5 rounded-xl bg-[#e8d6b6]/80 hover:bg-[#dcc49c] dark:bg-[#261b12] dark:hover:bg-[#312318] text-[#3d2716] dark:text-[#d8c3a5] border border-[#c9b086] dark:border-[#3c2b1c] text-xs font-semibold transition-colors cursor-pointer"
+                className="sm:w-auto px-5 py-2.5 rounded-full bg-[#f1f1f4] hover:bg-[#e4e4e7] dark:bg-[#1e1e26] dark:hover:bg-[#2a2a35] text-[#111115] dark:text-[#d4d4d8] text-xs font-semibold transition-colors cursor-pointer"
               >
-                Plus tard
+                Later
               </button>
             )}
           </div>

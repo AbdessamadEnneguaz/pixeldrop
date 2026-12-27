@@ -11,11 +11,10 @@ export const OfflineIndicator: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed safe-bottom-float left-4 sm:left-5 z-50 flex items-center gap-2 rounded-xl bg-[#1d150e] border border-[#d49a3a]/60 px-3.5 py-2 text-xs font-medium text-[#f5ead6] shadow-xl"
+      className="fixed safe-bottom-float start-4 sm:start-5 z-50 flex items-center gap-2 rounded-full bg-white dark:bg-[#16161b] border border-[#e4e4e7] dark:border-[#2f2f38] px-4 py-2 text-xs font-medium text-[#111115] dark:text-[#f4f4f6] shadow-xl"
     >
-      <span className="h-2 w-2 rounded-full bg-[#d49a3a] animate-pulse shrink-0" />
-      <WifiOff className="w-3.5 h-3.5 text-[#d49a3a] shrink-0" />
-      <span>Mode hors ligne — Cache local actif</span>
+      <WifiOff className="w-3.5 h-3.5 text-[#e11d48] shrink-0" />
+      <span>Offline mode — Local cache active</span>
     </div>
   );
 };

@@ -8,6 +8,20 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="PixelDrop" />
     <meta name="theme-color" content="#0b0b0d" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('pixeldrop_theme');
+          if (t === 'light') {
+            document.documentElement.classList.remove('dark');
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#fafafa');
+          } else {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="format-detection" content="telephone=no" />
     <meta name="application-name" content="PixelDrop" />
     <meta name="author" content="PixelDrop Studio" />
@@ -167,7 +181,7 @@
     }
     </script>
   </head>
-  <body class="bg-[#0b0b0d] text-[#f4f4f6] min-h-screen antialiased selection:bg-[#e11d48]/30 selection:text-white font-['Plus_Jakarta_Sans',sans-serif]">
+  <body class="bg-[#fafafa] text-[#111115] dark:bg-[#0b0b0d] dark:text-[#f4f4f6] min-h-screen antialiased selection:bg-[#e11d48]/20 selection:text-[#111115] dark:selection:bg-[#e11d48]/30 dark:selection:text-white font-['Plus_Jakarta_Sans',sans-serif]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

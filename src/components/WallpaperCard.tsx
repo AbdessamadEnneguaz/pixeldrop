@@ -231,28 +231,32 @@ const WallpaperCardInner: React.FC<WallpaperCardProps> = ({
           onSelect(wallpaper, 'raw');
         }
       }}
-      className="group wallpaper-card-contain relative block w-full cursor-pointer rounded-2xl overflow-hidden bg-[#141418] focus-visible:outline-2 focus-visible:outline-[#e11d48] touch-manipulation"
+      className="group wallpaper-card-contain relative block w-full cursor-pointer rounded-2xl overflow-hidden bg-[#ededf1] dark:bg-[#141418] focus-visible:outline-2 focus-visible:outline-[#e11d48] touch-manipulation"
     >
       <div
-        className="relative w-full overflow-hidden bg-[#16161c]"
+        className="relative w-full overflow-hidden bg-[#e8e8ee] dark:bg-[#16161c]"
         style={{ aspectRatio: aspectRatioValue }}
       >
-        {/* Lightweight static dark brick placeholder (avoids GPU drain from 50+ simultaneous pulse animations) */}
+        {/* Lightweight static brick placeholder (avoids GPU drain from 50+ simultaneous pulse animations) */}
         {!isLoaded && !allFailed && (
           <div
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            style={{ backgroundColor: wallpaper.color && wallpaper.color !== '#18181b' ? wallpaper.color : '#18181f' }}
+            className="absolute inset-0 w-full h-full pointer-events-none bg-[#e8e8ee] dark:bg-[#18181f]"
+            style={
+              wallpaper.color && wallpaper.color !== '#18181b' && wallpaper.color !== '#121216'
+                ? { backgroundColor: wallpaper.color }
+                : undefined
+            }
           />
         )}
 
         {/* Styled fallback if all CDNs fail */}
         {allFailed && (
-          <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-4 text-center bg-[#18181f] text-[#a1a1aa] gap-2.5">
+          <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-4 text-center bg-[#f1f1f4] dark:bg-[#18181f] text-[#62626d] dark:text-[#a1a1aa] gap-2.5">
             <ImageIcon className="w-7 h-7 opacity-45" />
             <button
               type="button"
               onClick={handleRetryImage}
-              className="px-3 py-1.5 rounded-full bg-[#24242e] hover:bg-[#30303d] text-[#f4f4f6] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-full bg-white hover:bg-[#e4e4e7] dark:bg-[#24242e] dark:hover:bg-[#30303d] text-[#111115] dark:text-[#f4f4f6] border border-[#e4e4e7] dark:border-transparent text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
               <span>Retry</span>

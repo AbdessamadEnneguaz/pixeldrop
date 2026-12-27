@@ -161,16 +161,6 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    const handleScrollCheck = () => {
-      setShowBackToTop(window.scrollY > 520);
-      if (hasMore && !loadingLockRef.current && sentinelRef.current) {
-        const rect = sentinelRef.current.getBoundingClientRect();
-        if (rect.top <= window.innerHeight + 900) {
-          triggerLoadMore();
-        }
-      }
-    };
-
     let observer: IntersectionObserver | null = null;
     if (sentinel && hasMore) {
       observer = new IntersectionObserver(
@@ -179,15 +169,26 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
             triggerLoadMore();
           }
         },
-        { root: null, rootMargin: '950px 0px', threshold: 0 }
+        { root: null, rootMargin: '1100px 0px', threshold: 0 }
       );
       observer.observe(sentinel);
     }
 
-    window.addEventListener('scroll', handleScrollCheck, { passive: true });
+    let rafPending = false;
+    const handleScroll = () => {
+      if (rafPending) return;
+      rafPending = true;
+      window.requestAnimationFrame(() => {
+        rafPending = false;
+        const shouldShow = window.scrollY > 520;
+        setShowBackToTop((prev) => (prev !== shouldShow ? shouldShow : prev));
+      });
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => {
       observer?.disconnect();
-      window.removeEventListener('scroll', handleScrollCheck);
+      window.removeEventListener('scroll', handleScroll);
     };
   }, [hasMore, triggerLoadMore]);
 
@@ -226,7 +227,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
               return (
                 <div
                   key={brickIdx}
-                  className={`w-full ${ratioClass} rounded-2xl bg-[#18181f] border border-[#202028]`}
+                  className={`w-full ${ratioClass} rounded-2xl bg-[#e9e9ef] dark:bg-[#18181f] border border-[#e4e4e7] dark:border-[#202028]`}
                 />
               );
             })}
@@ -238,14 +239,14 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
 
   if (wallpapers.length === 0 && !isLoadingMore) {
     return (
-      <div className="w-full py-20 px-4 text-center rounded-2xl border border-[#22222a] bg-[#121216] flex flex-col items-center justify-center gap-3">
-        <div className="w-12 h-12 rounded-full bg-[#1c1c23] flex items-center justify-center text-[#a1a1aa]">
+      <div className="w-full py-20 px-4 text-center rounded-2xl border border-[#e4e4e7] dark:border-[#22222a] bg-white dark:bg-[#121216] flex flex-col items-center justify-center gap-3">
+        <div className="w-12 h-12 rounded-full bg-[#f1f1f4] dark:bg-[#1c1c23] flex items-center justify-center text-[#62626d] dark:text-[#a1a1aa]">
           <Search className="w-5 h-5" />
         </div>
-        <h3 className="text-base font-semibold text-[#f4f4f6]">
+        <h3 className="text-base font-semibold text-[#111115] dark:text-[#f4f4f6]">
           {isAr ? 'لم يتم العثور على خلفيات' : 'No wallpapers found'}
         </h3>
-        <p className="text-xs sm:text-sm text-[#a1a1aa] max-w-sm">
+        <p className="text-xs sm:text-sm text-[#62626d] dark:text-[#a1a1aa] max-w-sm">
           {isAr
             ? 'جرّب تصنيفاً آخر أو عد إلى الأكثر رواجاً.'
             : 'Try another search query or switch back to Trending.'}
@@ -253,7 +254,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
         <button
           type="button"
           onClick={onResetSearch}
-          className="mt-1 px-5 py-2 rounded-full bg-[#f4f4f6] hover:bg-white text-[#0b0b0d] text-xs font-semibold cursor-pointer transition-colors"
+          className="mt-1 px-5 py-2 rounded-full bg-[#111115] hover:bg-[#27272a] dark:bg-[#f4f4f6] dark:hover:bg-white text-white dark:text-[#0b0b0d] text-xs font-semibold cursor-pointer transition-colors"
         >
           {isAr ? 'عرض الأكثر رواجاً' : 'Explore Trending'}
         </button>
@@ -291,7 +292,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
         className="w-full py-8 flex flex-col items-center justify-center gap-3 min-h-[76px]"
       >
         {isLoadingMore ? (
-          <div className="flex items-center gap-2 text-xs font-medium text-[#d4d4d8] bg-[#16161b] px-5 py-2.5 rounded-full border border-[#26262f]">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#27272a] dark:text-[#d4d4d8] bg-white dark:bg-[#16161b] px-5 py-2.5 rounded-full border border-[#e4e4e7] dark:border-[#26262f]">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e11d48]" />
             <span>{isAr ? 'جاري تحميل المزيد...' : 'Loading more wallpapers...'}</span>
           </div>
@@ -299,13 +300,13 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
           <button
             type="button"
             onClick={triggerLoadMore}
-            className="group flex items-center gap-2 text-xs font-semibold text-[#f4f4f6] bg-[#16161b] hover:bg-[#23232c] px-6 py-2.5 rounded-full border border-[#2a2a33] cursor-pointer transition-colors whitespace-nowrap"
+            className="group flex items-center gap-2 text-xs font-semibold text-[#111115] dark:text-[#f4f4f6] bg-white hover:bg-[#f1f1f4] dark:bg-[#16161b] dark:hover:bg-[#23232c] px-6 py-2.5 rounded-full border border-[#e4e4e7] dark:border-[#2a2a33] cursor-pointer transition-colors whitespace-nowrap"
           >
             <span>{isAr ? 'تحميل المزيد' : 'Load more'}</span>
-            <ArrowDown className="w-3.5 h-3.5 text-[#a1a1aa] group-hover:translate-y-0.5 transition-transform" />
+            <ArrowDown className="w-3.5 h-3.5 text-[#62626d] dark:text-[#a1a1aa] group-hover:translate-y-0.5 transition-transform" />
           </button>
         ) : (
-          <p className="text-xs text-[#71717a] tabular-nums">
+          <p className="text-xs text-[#62626d] dark:text-[#71717a] tabular-nums">
             {isAr
               ? `تم عرض ${wallpapers.length.toLocaleString()} خلفية`
               : `Showing all ${wallpapers.length.toLocaleString()} wallpapers`}
@@ -320,7 +321,7 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label={isAr ? 'العودة إلى الأعلى' : 'Back to top'}
           title={isAr ? 'العودة إلى الأعلى' : 'Back to top'}
-          className="fixed safe-bottom-float end-4 z-30 h-10 px-3.5 rounded-full bg-[#16161b]/95 hover:bg-[#24242e] text-[#f4f4f6] border border-[#2f2f38] shadow-xl backdrop-blur-md flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors"
+          className="fixed safe-bottom-float end-4 z-30 h-10 px-3.5 rounded-full bg-white hover:bg-[#f1f1f4] dark:bg-[#16161b] dark:hover:bg-[#24242e] text-[#111115] dark:text-[#f4f4f6] border border-[#e4e4e7] dark:border-[#2f2f38] shadow-lg flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors"
         >
           <ArrowUp className="w-3.5 h-3.5" />
           <span>{isAr ? 'أعلى' : 'Top'}</span>

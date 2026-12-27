@@ -54,7 +54,6 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
     return () => window.clearInterval(timer);
   }, [isOpen, alreadyInstalled]);
 
-  // Trigger AdSense slot only when configured via env variables
   useEffect(() => {
     if (!isOpen || alreadyInstalled || adConfig.provider !== 'adsense') return;
     if (!adsenseRef.current) return;
@@ -83,7 +82,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
 
   return (
     <div
-      className="fixed inset-0 z-[65] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 dark:bg-black/85 backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
@@ -91,24 +90,24 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
         aria-modal="true"
         aria-labelledby="apk-download-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-[#f8efe0] dark:bg-[#1d150e] border-2 border-[#c9b086] dark:border-[#3c2b1c] shadow-2xl overflow-hidden text-[#24160b] dark:text-[#f5ead6]"
+        className="w-full max-w-md rounded-3xl bg-white dark:bg-[#141418] border border-[#e4e4e7] dark:border-[#262630] shadow-2xl overflow-hidden text-[#111115] dark:text-[#f4f4f6]"
       >
         {/* Header */}
-        <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-[#c9b086]/60 dark:border-[#3c2b1c]">
+        <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-[#e4e4e7] dark:border-[#22222b]">
           <div className="flex items-start gap-3">
             <img
               src="/pwa-192x192.png"
               alt="PixelDrop Android App icon"
               width={44}
               height={44}
-              className="w-11 h-11 rounded-xl object-cover border-2 border-[#8f341b]/40 dark:border-[#d49a3a]/60 shadow-sm shrink-0"
+              className="w-11 h-11 rounded-2xl object-cover border border-[#e4e4e7] dark:border-[#2f2f38] shrink-0"
             />
             <div>
-              <h2 id="apk-download-modal-title" className="font-western-display text-lg font-bold leading-snug">
-                PixelDrop pour Android
+              <h2 id="apk-download-modal-title" className="text-lg font-bold leading-snug">
+                PixelDrop for Android
               </h2>
-              <p className="mt-0.5 text-xs font-western-mono text-[#5e432c] dark:text-[#b59d7d]">
-                APK officiel · v{appVersion} · 9,9 Mo
+              <p className="mt-0.5 text-xs font-mono text-[#62626d] dark:text-[#a1a1aa] tabular-nums">
+                Official APK · v{appVersion} · 9.9 MB
               </p>
             </div>
           </div>
@@ -116,8 +115,8 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer"
-            className="p-1.5 rounded-lg text-[#5e432c] dark:text-[#b59d7d] hover:bg-[#e8d6b6] dark:hover:bg-[#2a1e14] transition-colors cursor-pointer"
+            aria-label="Close"
+            className="w-8 h-8 rounded-full bg-[#f1f1f4] hover:bg-[#e4e4e7] dark:bg-[#1e1e26] dark:hover:bg-[#2a2a35] text-[#62626d] dark:text-[#a1a1aa] flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -126,26 +125,24 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
         {/* Body */}
         <div className="px-6 py-5 space-y-4">
           {alreadyInstalled ? (
-            <div className="rounded-xl border border-[#8f341b]/30 dark:border-[#d49a3a]/35 bg-[#efe3c9]/65 dark:bg-[#140e09] p-4 flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-[#8f341b] dark:text-[#d49a3a] shrink-0 mt-0.5" />
+            <div className="rounded-2xl border border-[#e4e4e7] dark:border-[#262630] bg-[#fafafa] dark:bg-[#1c1c23] p-4 flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-[#e11d48] shrink-0 mt-0.5" />
               <div className="space-y-1 text-xs">
-                <p className="font-semibold text-[#24160b] dark:text-[#f5ead6]">
-                  Version installée détectée
-                </p>
-                <p className="text-[#5e432c] dark:text-[#b59d7d] leading-relaxed">
-                  Vous utilisez déjà PixelDrop en mode application (v{appVersion}). Les futures mises à jour vous seront proposées automatiquement au lancement.
+                <p className="font-semibold">App installed</p>
+                <p className="text-[#62626d] dark:text-[#a1a1aa] leading-relaxed">
+                  You are already using PixelDrop in app mode (v{appVersion}). Updates will be shown automatically when available.
                 </p>
               </div>
             </div>
           ) : (
             <>
-              {/* Clean Env-Configurable Ad / Sponsor Slot */}
-              <div className="rounded-xl border border-[#c9b086]/80 dark:border-[#3c2b1c] bg-[#efe3c9]/70 dark:bg-[#140e09] overflow-hidden">
-                <div className="px-3 py-1.5 border-b border-[#c9b086]/50 dark:border-[#3c2b1c] flex items-center justify-between text-[10px] font-western-mono uppercase tracking-wider text-[#5e432c] dark:text-[#b59d7d]">
+              {/* Clean Sponsor / Community Slot */}
+              <div className="rounded-2xl border border-[#e4e4e7] dark:border-[#262630] bg-[#fafafa] dark:bg-[#1a1a22] overflow-hidden">
+                <div className="px-3.5 py-2 border-b border-[#e4e4e7] dark:border-[#262630] flex items-center justify-between text-[11px] text-[#62626d] dark:text-[#a1a1aa]">
                   <span>
-                    {adConfig.provider === 'community' ? 'Communauté PixelDrop' : 'Annonce sponsorisée'}
+                    {adConfig.provider === 'community' ? 'PixelDrop Community' : 'Sponsored'}
                   </span>
-                  <span>Aide à garder l&apos;app gratuite</span>
+                  <span>Helps keep downloads free</span>
                 </div>
 
                 {adConfig.provider === 'adsense' && (
@@ -166,18 +163,16 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
                     href={adConfig.monetagDirectLink}
                     target="_blank"
                     rel="noopener noreferrer sponsored"
-                    className="p-4 flex items-center justify-between gap-3 group hover:bg-[#e8d6b6]/60 dark:hover:bg-[#1f160f] transition-colors"
+                    className="p-4 flex items-center justify-between gap-3 group hover:bg-[#f1f1f4] dark:hover:bg-[#22222c] transition-colors"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#24160b] dark:text-[#f5ead6] group-hover:text-[#8f341b] dark:group-hover:text-[#d49a3a] transition-colors">
-                        Soutenir PixelDrop gratuitement
-                      </p>
-                      <p className="mt-1 text-[11px] text-[#5e432c] dark:text-[#b59d7d] leading-relaxed">
-                        Découvrez la sélection de notre partenaire pendant la préparation de votre APK.
+                      <p className="text-xs font-semibold">Support PixelDrop for free</p>
+                      <p className="mt-1 text-[11px] text-[#62626d] dark:text-[#a1a1aa] leading-relaxed">
+                        Visit our partner while your APK link is prepared.
                       </p>
                     </div>
-                    <span className="shrink-0 px-3 py-1.5 rounded-lg bg-[#24160b] dark:bg-[#d49a3a]/20 border border-[#3c2b1c] dark:border-[#d49a3a]/40 text-[#f5ead6] dark:text-[#d49a3a] text-[11px] font-semibold inline-flex items-center gap-1">
-                      <span>Voir</span>
+                    <span className="shrink-0 px-3 py-1.5 rounded-full bg-[#111115] dark:bg-[#f4f4f6] text-white dark:text-[#0b0b0d] text-[11px] font-semibold inline-flex items-center gap-1">
+                      <span>View</span>
                       <ExternalLink className="w-3 h-3" />
                     </span>
                   </a>
@@ -188,22 +183,20 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
                     href={INSTAGRAM_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-4 flex items-center justify-between gap-3 group hover:bg-[#e8d6b6]/60 dark:hover:bg-[#1f160f] transition-colors"
+                    className="p-4 flex items-center justify-between gap-3 hover:bg-[#f1f1f4] dark:hover:bg-[#22222c] transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-9 h-9 rounded-lg bg-[#8f341b]/15 dark:bg-[#d49a3a]/15 border border-[#8f341b]/30 dark:border-[#d49a3a]/35 flex items-center justify-center shrink-0">
-                        <Instagram className="w-4 h-4 text-[#8f341b] dark:text-[#d49a3a]" />
+                      <span className="w-9 h-9 rounded-full bg-[#e11d48]/12 flex items-center justify-center shrink-0">
+                        <Instagram className="w-4 h-4 text-[#e11d48]" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#24160b] dark:text-[#f5ead6] truncate">
-                          {INSTAGRAM_HANDLE}
-                        </p>
-                        <p className="text-[11px] text-[#5e432c] dark:text-[#b59d7d] truncate">
-                          Nouveaux fonds d&apos;écran 4K chaque jour
+                        <p className="text-xs font-semibold truncate">{INSTAGRAM_HANDLE}</p>
+                        <p className="text-[11px] text-[#62626d] dark:text-[#a1a1aa] truncate">
+                          Fresh 4K wallpapers daily
                         </p>
                       </div>
                     </div>
-                    <ExternalLink className="w-4 h-4 text-[#8f341b] dark:text-[#d49a3a] shrink-0" />
+                    <ExternalLink className="w-4 h-4 text-[#e11d48] shrink-0" />
                   </a>
                 )}
               </div>
@@ -211,16 +204,16 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
               {/* 7-Second Countdown Progress Bar */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#5e432c] dark:text-[#b59d7d]">
-                    {isUnlocked ? 'Lien direct prêt' : 'Préparation du téléchargement sécurisé…'}
+                  <span className="text-[#62626d] dark:text-[#a1a1aa]">
+                    {isUnlocked ? 'Direct link ready' : 'Preparing secure download...'}
                   </span>
-                  <span className="font-western-mono font-bold text-[#8f341b] dark:text-[#d49a3a]">
-                    {isUnlocked ? 'Prêt' : `${secondsRemaining}s`}
+                  <span className="font-mono font-semibold text-[#e11d48] tabular-nums">
+                    {isUnlocked ? 'Ready' : `${secondsRemaining}s`}
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#e3d0ad] dark:bg-[#140e09] border border-[#c9b086]/60 dark:border-[#3c2b1c] overflow-hidden">
+                <div className="h-2 w-full rounded-full bg-[#e4e4e7] dark:bg-[#22222c] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[#8f341b] dark:bg-[#d49a3a] transition-all duration-1000 ease-linear"
+                    className="h-full rounded-full bg-[#e11d48] transition-all duration-1000 ease-linear"
                     style={{ width: `${progressPercent}%` }}
                   />
                 </div>
@@ -233,17 +226,17 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
                   download="pixeldrop.apk"
                   rel="noopener noreferrer"
                   onClick={() => setHasStartedDownload(true)}
-                  className="w-full py-3 px-4 rounded-xl bg-[#8f341b] hover:bg-[#772914] dark:bg-[#d49a3a] dark:hover:bg-[#e3ab4c] text-[#fffaf0] dark:text-[#140e09] border-2 border-[#6e2410] dark:border-[#f3d8a8]/60 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
+                  className="w-full py-3 px-4 rounded-full bg-[#e11d48] hover:bg-[#f43f5e] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors shadow-md"
                 >
                   {hasStartedDownload ? (
                     <>
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Téléchargement lancé — Relancer</span>
+                      <span>Download started — Retry</span>
                     </>
                   ) : (
                     <>
                       <Download className="w-4 h-4" />
-                      <span>Télécharger l&apos;APK (pixeldrop.apk)</span>
+                      <span>Download APK (pixeldrop.apk)</span>
                     </>
                   )}
                 </a>
@@ -251,18 +244,15 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({ isOpen, onCl
                 <button
                   type="button"
                   disabled
-                  className="w-full py-3 px-4 rounded-xl bg-[#dfd0b3] dark:bg-[#261b12] text-[#7a6045] dark:text-[#8d765c] border-2 border-[#c9b086] dark:border-[#3c2b1c] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-not-allowed"
+                  className="w-full py-3 px-4 rounded-full bg-[#f1f1f4] dark:bg-[#1e1e26] text-[#71717a] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-not-allowed tabular-nums"
                 >
-                  <span className="font-western-mono">Patientez {secondsRemaining}s…</span>
+                  <span>Please wait {secondsRemaining}s...</span>
                 </button>
               )}
 
-              {/* Trust note */}
-              <div className="flex items-start gap-2 text-[11px] text-[#5e432c] dark:text-[#b59d7d] leading-relaxed">
-                <ShieldCheck className="w-4 h-4 text-[#8f341b] dark:text-[#d49a3a] shrink-0 mt-0.5" />
-                <span>
-                  Téléchargement direct depuis PixelDrop (fichier vérifié). Aucun pop-under, aucun compte requis.
-                </span>
+              <div className="flex items-start gap-2 text-[11px] text-[#62626d] dark:text-[#a1a1aa] leading-relaxed">
+                <ShieldCheck className="w-4 h-4 text-[#e11d48] shrink-0 mt-0.5" />
+                <span>Direct verified download from PixelDrop. No account required.</span>
               </div>
             </>
           )}
